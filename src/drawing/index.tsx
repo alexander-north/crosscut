@@ -37,10 +37,11 @@ export function Projection(props: Props) {
   const box = preview?.frame ?? extent(objects)
   const width = box.right - box.left, height = box.bottom - box.top
   const dim = view !== 'Three-quarter'
-  const labels = print && (!dim || view === 'Front' || view === 'Back') ? anchors(objects) : []
+  const labels = print && (!dim || view === 'Front' || view === 'Back') ? anchors(objects,Math.floor((w-30)/36)) : []
   const head = labels.length ? 20 : 0
   const margin = dim ? 28 : 0
-  const scale = Math.max(.01, Math.min((w - 44 - margin) / width, (h - 44 - margin - head) / height))
+  const scale = parts.length ? Math.min(Math.max(1,w - 44 - margin) / width,
+    Math.max(1,h - 44 - margin - head) / height) : 1
   const x = (v:number) => (v - box.left) * scale + (w - width * scale - margin) / 2
   const y = (v:number) => (v - box.top) * scale + (h - height * scale - margin + head) / 2
   const current = !print && objects.find(b => b.part.id === selected)
@@ -65,6 +66,11 @@ export function Projection(props: Props) {
             print || axis === 'y' ? '#fff' : axis === 'x' ? '#e9ebeb' : '#f9fafa'}/>)}
       </g>
     })}
+    {current && current.part.kind !== 'reference' && current.faces.map(({axis,points}) =>
+      <polygon key={axis} pointerEvents="none" fill="none" stroke={accent} strokeWidth="1.1"
+        strokeLinejoin="round" strokeDasharray="4 4"
+        points={points.map(p => x(p.x) + ',' + y(p.y)).join(' ')}/>
+    )}
     {labels.map(({id,point,label},i) => {
       const tx = width*scale > labels.length*46 ? x(label) : (i+.5)*(w-margin)/labels.length
       const ty = y(box.top)-25
