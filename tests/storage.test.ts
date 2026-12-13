@@ -215,3 +215,34 @@ test('invalid measurements, IDs and placement cannot replace the last valid draw
   }
   assert.deepEqual((await (await request(path, cookie)).json() as Project).design, linked)
 })
+test('gallery uses the latest revision, preserves hardware during unit changes and guards deletion', async t => {
+  const { request, login, db, env } = setup(t)
+  const alice = await login('alice')
+  const bob = await login('bob')
+  const path = '/api/projects'
+  const gallery = async (cookie: string) =>
+    (await request(path + '?drawings=1', cookie)).json() as Promise<{ projects: Project[]; more: boolean }>
+  const parts = [board, { ...board, id: 'B', kind: 'hardware', width: 0.1875, gauge: 0.09375, hardware: 'screw' }]
+  const created = await (await request(path, alice, 'POST', { design: { ...design, parts } })).json() as Project
+  const url = path + '/' + created.id
+  const edited = { ...design, title: 'Renamed', unit: 'mm', parts }
+  const changed = await request(url, alice, 'PUT', { design: edited, revision: 1 })
+  assert.equal(changed.status, 200)
+  assert.deepEqual(await gallery(bob), { projects: [], more: false })
+  assert.deepEqual(await gallery(alice), { projects: [await changed.json()], more: false })
+  assert.deepEqual((await gallery(alice)).projects[0].design, edited)
+  for (const override of [{ hardware: 'other' }, { gauge: -1 }, { gauge: 0 }]) {
+    const invalid = { ...edited, parts: [{ ...parts[1], ...override }] }
+    assert.equal((await request(url, alice, 'PUT', { design: invalid, revision: 2 })).status, 400)
+  }
+  const otherTab = await app.request(origin + path, { headers: { Cookie: alice, 'X-Crosscut-Owner': 'other' } }, env)
+  assert.equal(otherTab.status, 403)
+  assert.equal((await request(url, alice, 'DELETE', { revision: 1 })).status, 409)
+  assert.equal((await request(url, alice, 'DELETE', { revision: 2 }, 'https://other.example')).status, 403)
+  assert.equal((await request(url, bob, 'DELETE', { revision: 2 })).status, 404)
+  assert.equal((await request(url, alice, 'DELETE')).status, 400)
+  assert.equal((await request(url, alice, 'DELETE', { revision: 2 })).status, 200)
+  assert.equal((await request(url, alice)).status, 404)
+  assert.deepEqual(await gallery(alice), { projects: [], more: false })
+  assert.equal(db.prepare('SELECT count(*) AS n FROM revisions').get()?.n, 0)
+})
