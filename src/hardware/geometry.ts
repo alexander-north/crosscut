@@ -1,5 +1,5 @@
 import { camera, type XY } from '../drawing/geometry'
-import type { Axis, Part, View } from '../model'
+import { partFrame, type Axis, type Part, type View } from '../model'
 import { gaugeOf, hardwareType } from './presets'
 
 type Pair = [number, number]
@@ -47,13 +47,18 @@ function radiused(profile: [number, number, number?][]): Profile {
 export function hardwareGeometry(p: Part, view: View, scale = Infinity) {
   const {eye, project} = camera(view)
   const axes = p.orientation.split('') as Axis[]
-  const direction = axes.map(axis => eye[axis])
+  const { basis, transform } = partFrame(p)
+  // The inverse rotation of the camera is the transpose of the basis.
+  const direction = axes.map(axis => {
+    const n = eye.dot(basis[axis])
+    return Math.abs(n) < 1e-12 ? 0 : Math.abs(1-Math.abs(n)) < 1e-12 ? Math.sign(n) : n
+  })
   function point(i: number, a: number, j: number, b: number, k: number, c: number) {
-    const position = { x:p.x, y:p.y, z:p.z }
-    position[axes[i]] += a
-    position[axes[j]] += b
-    position[axes[k]] += c
-    return project(position)
+    const local = { x:0, y:0, z:0 }
+    local[axes[i]] = a
+    local[axes[j]] = b
+    local[axes[k]] = c
+    return project(transform(local))
   }
   const surfaces: Surface[] = []
   function detail(points: XY[]) { surfaces.push({ points, shade:0, detail:true }) }

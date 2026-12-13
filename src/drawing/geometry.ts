@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
-import { size, type Axis, type Part, type Point, type Unit, type View } from '../model'
+import { partFrame, type Axis, type Part, type Point, type Unit, type View } from '../model'
+import { snap } from '../units'
 
 export const axes: Axis[] = ['x', 'y', 'z']
 
@@ -22,17 +23,20 @@ export function camera(view: View) {
 
 export type XY = { x: number; y: number }
 
+export function snapCoordinate(value: number, unit: Unit) {
+  return snap(value,unit) || 0
+}
+
 // Snap absolute coordinates only where the pointer has moved. Preserve
 // off-grid values on the hidden axis and during a single-axis drag.
 export function dragged(origin: Point, view: View, unit: Unit, dx: number, dy: number): Point {
   const {right, down} = camera(view)
-  const ticks = unit === 'in' ? 16 : 25.4
   const position = { x:origin.x, y:origin.y, z:origin.z }
   if (view !== 'Three-quarter') for (const a of axes) {
     const delta = right[a]*dx + down[a]*dy
     if (delta !== 0) {
       const value = origin[a]+delta
-      position[a] = Math.sign(value)*Math.round(Math.abs(value)*ticks)/ticks || 0
+      position[a] = snapCoordinate(value,unit)
     }
   }
   return position
@@ -46,27 +50,66 @@ export function bounds(points: XY[]) {
 export function boxes(parts: Part[], view: View) {
   const { eye, project } = camera(view)
   const items = parts.map(part => {
-    const s = size(part)
+    const { center, transform, base, basis, size:s } = partFrame(part)
     const max = { x: part.x + s.x, y: part.y + s.y, z: part.z + s.z }
-    const faces = axes.filter(a => eye[a] !== 0).map(axis => {
+    // Index each corner by the high/low bit of its local x, y and z.
+    const bits = { x:1, y:2, z:4 }
+    const corners = Array.from({length:8}, (_,i) => transform({
+      x:i & bits.x ? base.x : 0, y:i & bits.y ? base.y : 0, z:i & bits.z ? base.z : 0,
+    }))
+    const projected = corners.map(project)
+    const faces = axes.flatMap(axis => {
+      const facing = eye.dot(basis[axis])
+      if (Math.abs(facing) < 1e-12) return []
       const [u,v] = axes.filter(a => a !== axis)
-      const points = [[0,0],[1,0],[1,1],[0,1]].map(([i,j]) => project({
-        x: part.x, y: part.y, z: part.z,
-        [axis]: eye[axis] > 0 ? max[axis] : part[axis],
-        [u]: i ? max[u] : part[u], [v]: j ? max[v] : part[v],
-      }))
-      return { axis, points }
+      const start = facing > 0 ? bits[axis] : 0
+      const points = [0,bits[u],bits[u]+bits[v],bits[v]].map(i => projected[start+i])
+      return [{ axis, points }]
     })
-    return { part, max, faces, ...bounds(faces.flatMap(f => f.points)) }
+    return { part, max, center, corners, basis, base, faces, ...bounds(projected) }
   })
 
   // For disjoint solids sharing a sight line, a separating plane orders
   // the two boxes. Center depth alone fails for unequal board lengths.
   const ordered: typeof items = []
   const seen = new Set<typeof items[number]>()
-  const behind = (b: typeof items[number], front: typeof items[number]) => axes.some(a =>
-    eye[a] > 0 ? b.max[a] <= front.part[a] + 1e-9 :
-    eye[a] < 0 && b.part[a] >= front.max[a] - 1e-9)
+  type Item = typeof items[number]
+  const behind = (b: Item, front: Item) => {
+    // Fast path for the common case where world-aligned boxes separate.
+    for (const a of axes) {
+      if (!eye[a]) continue
+      if (b.max[a] <= front.part[a] + 1e-9) return eye[a] > 0
+      if (front.max[a] <= b.part[a] + 1e-9) return eye[a] < 0
+    }
+    if (!b.part.rotation?.length && !front.part.rotation?.length) return false
+    // For overlapping envelopes, test the six oriented face normals and
+    // nine edge cross products. The first separating plane that faces the
+    // camera fixes the order at all shared pixels of two disjoint boxes.
+    const delta = new Vector3().subVectors(front.center,b.center)
+    const n = new Vector3()
+    function radius(item: Item) {
+      return axes.reduce((r,a) => r+Math.abs(n.dot(item.basis[a]))*item.base[a]/2, 0)
+    }
+    function separation() {
+      const facing = eye.dot(n)
+      if (Math.abs(facing) < 1e-12) return
+      const distance = delta.dot(n)
+      if (Math.abs(distance) >= radius(b)+radius(front)-1e-9) return facing*distance > 0
+    }
+    for (const item of [b,front]) for (const a of axes) {
+      n.copy(item.basis[a])
+      const result = separation()
+      if (result !== undefined) return result
+    }
+    for (const a of axes) for (const c of axes) {
+      n.crossVectors(b.basis[a],front.basis[c])
+      if (n.lengthSq() < 1e-24) continue
+      n.normalize()
+      const result = separation()
+      if (result !== undefined) return result
+    }
+    return false
+  }
   function paint(item: typeof items[number]) {
     if (seen.has(item)) return
     seen.add(item)
@@ -74,7 +117,7 @@ export function boxes(parts: Part[], view: View) {
       for (const other of items) {
         if (other.right <= item.left || other.left >= item.right ||
             other.top >= item.bottom || other.bottom <= item.top) continue
-        if (behind(other, item) && !behind(item, other)) paint(other)
+        if (!seen.has(other) && behind(other, item)) paint(other)
       }
     }
     ordered.push(item)
