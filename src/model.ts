@@ -3,7 +3,9 @@ export type Unit = 'in' | 'mm'
 export type View = 'Three-quarter' | 'Top' | 'Underside' | 'Side' | 'Front' | 'Back'
 export type Axis = 'x'|'y'|'z'
 export type Point = Record<Axis,number>
+export type Anchor = { target:string; from:0|0.5|1; to:0|0.5|1; offset:number }
 export type Part = Point & {
+  anchors?:Partial<Record<Axis,Anchor>>
   id:string
   name:string
   material:string
