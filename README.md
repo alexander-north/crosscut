@@ -22,6 +22,7 @@ The example is a regular editable document. Its 63 × 10 × 1 inch panel has a f
 
 Open **New project** to paste a complete design beneath the project name. Leave the JSON field empty for a blank workspace. The typed name takes precedence over the JSON title. **Copy AI prompt** includes format instructions and a worked example for generating a design. **Use example** fills the field with an editable wall shelf and its supports. The importer checks the whole assembly before creating a project. No external model is called.
 
+- [Design JSON guide](DESIGN_JSON.md)
 - [Crosscut v1 schema](public/design-v1.schema.json)
 - [Complete wall shelf example](public/design-v1.example.json)
 
@@ -41,8 +42,8 @@ Build first. On the intended dedicated database run `node scripts/service.mjs mi
 
 ## Review build
 
-Application source at d5a8fad. Worker version daf60c88-51f5-459c-a4de-d92cfd7b117a. For rollback, select the preceding compatible deployment in the Worker version history and verify both hostnames. Leave D1 revisions intact. Check migration compatibility before rollback.
+Application source at 809da61. Worker version dfcc3404-ecf5-45f3-a619-3634bf93b4ae. For rollback, select the preceding compatible deployment in the Worker version history and verify both hostnames. Leave D1 revisions intact. Check migration compatibility before rollback.
 
-During the December 13 review, the automated suite passed 34 tests including simulated identities and owner checks. Live guest editing, autosave, individual visibility, hardware presets, copies, renaming, deletion of a test copy, reopening and two-sheet Chromium PDF output passed. The primary host reached North Star Accounts via normal DNS. Real account login, return and cross-account access still require live QA. No physical print was checked.
+During the December 13 review, the automated suite passed 44 tests including simulated identities and owner checks. Live JSON validation and creation, copy/paste and deletion shortcuts, guest editing, autosave, individual visibility, hardware presets, copies, renaming, deletion of a test copy, reopening and two-sheet Chromium PDF output passed. The primary host reached North Star Accounts via normal DNS. Real account login, return and cross-account access still require live QA. No physical print was checked.
 
 Dense or intersecting assemblies may have approximate occlusion or omit some ID leaders. This version does not calculate stock allocation, cut order, collision clearance or structural suitability. The input grammar supports direct moves only. Browser storage can be cleared and stays separate across hosts.
