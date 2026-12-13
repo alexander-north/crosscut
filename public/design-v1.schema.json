@@ -1,28 +1,250 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "type": "object",
-  "properties": {
-    "version": {
-      "type": "number",
-      "const": 1
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "in",
+            "mm"
+          ]
+        },
+        "title": {
+          "$ref": "#/$defs/Label"
+        },
+        "parts": {
+          "minItems": 1,
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/PartId"
+                  },
+                  "name": {
+                    "$ref": "#/$defs/Label"
+                  },
+                  "material": {
+                    "$ref": "#/$defs/Label"
+                  },
+                  "rotation": {
+                    "description": "Ordered 45° turns around world axes. A minus sign reverses the right-hand direction.",
+                    "maxItems": 256,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "x",
+                        "-x",
+                        "y",
+                        "-y",
+                        "z",
+                        "-z"
+                      ]
+                    }
+                  },
+                  "orientation": {
+                    "description": "World axes of length, width, thickness respectively. Defaults to xyz or the hardware preset.",
+                    "type": "string",
+                    "enum": [
+                      "xyz",
+                      "xzy",
+                      "yxz",
+                      "yzx",
+                      "zxy",
+                      "zyx"
+                    ]
+                  },
+                  "x": {
+                    "$ref": "#/$defs/Measurement"
+                  },
+                  "y": {
+                    "$ref": "#/$defs/Measurement"
+                  },
+                  "z": {
+                    "$ref": "#/$defs/Measurement"
+                  },
+                  "anchors": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "$ref": "#/$defs/Anchor"
+                      },
+                      "y": {
+                        "$ref": "#/$defs/Anchor"
+                      },
+                      "z": {
+                        "$ref": "#/$defs/Anchor"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "board",
+                      "reference"
+                    ]
+                  },
+                  "length": {
+                    "$ref": "#/$defs/Measurement"
+                  },
+                  "width": {
+                    "$ref": "#/$defs/Measurement"
+                  },
+                  "thickness": {
+                    "$ref": "#/$defs/Measurement"
+                  }
+                },
+                "required": [
+                  "id",
+                  "length",
+                  "width",
+                  "thickness"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/PartId"
+                  },
+                  "name": {
+                    "$ref": "#/$defs/Label"
+                  },
+                  "material": {
+                    "$ref": "#/$defs/Label"
+                  },
+                  "rotation": {
+                    "description": "Ordered 45° turns around world axes. A minus sign reverses the right-hand direction.",
+                    "maxItems": 256,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "x",
+                        "-x",
+                        "y",
+                        "-y",
+                        "z",
+                        "-z"
+                      ]
+                    }
+                  },
+                  "orientation": {
+                    "description": "World axes of length, width, thickness respectively. Defaults to xyz or the hardware preset.",
+                    "type": "string",
+                    "enum": [
+                      "xyz",
+                      "xzy",
+                      "yxz",
+                      "yzx",
+                      "zxy",
+                      "zyx"
+                    ]
+                  },
+                  "x": {
+                    "$ref": "#/$defs/Measurement"
+                  },
+                  "y": {
+                    "$ref": "#/$defs/Measurement"
+                  },
+                  "z": {
+                    "$ref": "#/$defs/Measurement"
+                  },
+                  "anchors": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "$ref": "#/$defs/Anchor"
+                      },
+                      "y": {
+                        "$ref": "#/$defs/Anchor"
+                      },
+                      "z": {
+                        "$ref": "#/$defs/Anchor"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "kind": {
+                    "type": "string",
+                    "const": "hardware"
+                  },
+                  "hardware": {
+                    "type": "string",
+                    "enum": [
+                      "screw",
+                      "nail",
+                      "c-clamp",
+                      "l-bracket",
+                      "c-bracket",
+                      "strap"
+                    ]
+                  },
+                  "length": {
+                    "$ref": "#/$defs/Measurement"
+                  },
+                  "width": {
+                    "$ref": "#/$defs/Measurement"
+                  },
+                  "thickness": {
+                    "$ref": "#/$defs/Measurement"
+                  },
+                  "gauge": {
+                    "$ref": "#/$defs/Measurement"
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "hardware"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "version",
+        "unit",
+        "parts"
+      ],
+      "additionalProperties": false,
+      "description": "Crosscut design v1. Part IDs must be unique. X right, Y up, Z toward the front. Positions use minimum corners. Forward references allowed. No cycles."
     },
-    "unit": {
-      "type": "string",
-      "enum": [
-        "in",
-        "mm"
-      ]
-    },
-    "title": {
-      "$ref": "#/$defs/Label"
-    },
-    "parts": {
-      "minItems": 1,
-      "maxItems": 500,
-      "type": "array",
-      "items": {
-        "oneOf": [
-          {
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "in",
+            "mm"
+          ]
+        },
+        "title": {
+          "$ref": "#/$defs/Label"
+        },
+        "parts": {
+          "maxItems": 500,
+          "type": "array",
+          "items": {
             "type": "object",
             "properties": {
               "id": {
@@ -32,120 +254,31 @@
                 "$ref": "#/$defs/Label"
               },
               "material": {
-                "$ref": "#/$defs/Label"
-              },
-              "orientation": {
-                "description": "World axes of length, width, thickness respectively. Defaults to xyz or the hardware preset.",
                 "type": "string",
-                "enum": [
-                  "xyz",
-                  "xzy",
-                  "yxz",
-                  "yzx",
-                  "zxy",
-                  "zyx"
-                ]
-              },
-              "x": {
-                "$ref": "#/$defs/Measurement"
-              },
-              "y": {
-                "$ref": "#/$defs/Measurement"
-              },
-              "z": {
-                "$ref": "#/$defs/Measurement"
-              },
-              "anchors": {
-                "type": "object",
-                "properties": {
-                  "x": {
-                    "$ref": "#/$defs/Anchor"
-                  },
-                  "y": {
-                    "$ref": "#/$defs/Anchor"
-                  },
-                  "z": {
-                    "$ref": "#/$defs/Anchor"
-                  }
-                },
-                "additionalProperties": false
+                "maxLength": 160
               },
               "kind": {
                 "type": "string",
                 "enum": [
                   "board",
-                  "reference"
+                  "reference",
+                  "hardware"
                 ]
               },
               "length": {
-                "$ref": "#/$defs/Measurement"
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1000000
               },
               "width": {
-                "$ref": "#/$defs/Measurement"
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1000000
               },
               "thickness": {
-                "$ref": "#/$defs/Measurement"
-              }
-            },
-            "required": [
-              "id",
-              "length",
-              "width",
-              "thickness"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "id": {
-                "$ref": "#/$defs/PartId"
-              },
-              "name": {
-                "$ref": "#/$defs/Label"
-              },
-              "material": {
-                "$ref": "#/$defs/Label"
-              },
-              "orientation": {
-                "description": "World axes of length, width, thickness respectively. Defaults to xyz or the hardware preset.",
-                "type": "string",
-                "enum": [
-                  "xyz",
-                  "xzy",
-                  "yxz",
-                  "yzx",
-                  "zxy",
-                  "zyx"
-                ]
-              },
-              "x": {
-                "$ref": "#/$defs/Measurement"
-              },
-              "y": {
-                "$ref": "#/$defs/Measurement"
-              },
-              "z": {
-                "$ref": "#/$defs/Measurement"
-              },
-              "anchors": {
-                "type": "object",
-                "properties": {
-                  "x": {
-                    "$ref": "#/$defs/Anchor"
-                  },
-                  "y": {
-                    "$ref": "#/$defs/Anchor"
-                  },
-                  "z": {
-                    "$ref": "#/$defs/Anchor"
-                  }
-                },
-                "additionalProperties": false
-              },
-              "kind": {
-                "type": "string",
-                "const": "hardware"
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1000000
               },
               "hardware": {
                 "type": "string",
@@ -158,37 +291,97 @@
                   "strap"
                 ]
               },
-              "length": {
-                "$ref": "#/$defs/Measurement"
-              },
-              "width": {
-                "$ref": "#/$defs/Measurement"
-              },
-              "thickness": {
-                "$ref": "#/$defs/Measurement"
-              },
               "gauge": {
-                "$ref": "#/$defs/Measurement"
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1000000
+              },
+              "orientation": {
+                "type": "string",
+                "enum": [
+                  "xyz",
+                  "xzy",
+                  "yxz",
+                  "yzx",
+                  "zxy",
+                  "zyx"
+                ]
+              },
+              "rotation": {
+                "description": "Ordered 45° turns around world axes. A minus sign reverses the right-hand direction.",
+                "maxItems": 256,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "x",
+                    "-x",
+                    "y",
+                    "-y",
+                    "z",
+                    "-z"
+                  ]
+                }
+              },
+              "x": {
+                "type": "number",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "y": {
+                "type": "number",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "z": {
+                "type": "number",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "anchors": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "$ref": "#/$defs/ExactAnchor"
+                  },
+                  "y": {
+                    "$ref": "#/$defs/ExactAnchor"
+                  },
+                  "z": {
+                    "$ref": "#/$defs/ExactAnchor"
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "required": [
               "id",
+              "name",
+              "material",
               "kind",
-              "hardware"
+              "length",
+              "width",
+              "thickness",
+              "orientation"
             ],
             "additionalProperties": false
           }
-        ]
-      }
+        },
+        "measurements": {
+          "type": "string",
+          "const": "exact-inches"
+        }
+      },
+      "required": [
+        "version",
+        "unit",
+        "parts",
+        "measurements"
+      ],
+      "additionalProperties": false,
+      "description": "Crosscut v1 portable export. All dimensions, positions and offsets are exact inch values. The unit field selects the displayed unit."
     }
-  },
-  "required": [
-    "version",
-    "unit",
-    "parts"
   ],
-  "additionalProperties": false,
-  "description": "Crosscut design v1. Part IDs must be unique. X right, Y up, Z toward the front. Positions use minimum corners. Forward references allowed. No cycles.",
   "$defs": {
     "Label": {
       "type": "string",
@@ -243,6 +436,32 @@
         1
       ],
       "description": "Minimum edge (0), center (0.5) or maximum edge (1). Defaults to 0."
+    },
+    "ExactAnchor": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/PartId"
+        },
+        "from": {
+          "$ref": "#/$defs/Edge"
+        },
+        "to": {
+          "$ref": "#/$defs/Edge"
+        },
+        "offset": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "target",
+        "from",
+        "to",
+        "offset"
+      ],
+      "additionalProperties": false
     }
   }
 }

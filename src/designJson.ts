@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { axes, resolve } from './design'
 import { hardwarePreset, normalizeHardware } from './hardware/presets'
-import { hardwareTypes, type Design, type Part, type Unit } from './model'
+import { hardwareTypes, rotationSteps, type Design, type Part, type Unit } from './model'
 import { parseEdit } from './units'
 
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/,
@@ -15,6 +15,8 @@ const anchor = z.strictObject({
 }).describe('Place this part’s from edge on the target’s to edge plus offset. Do not also set this axis directly.').meta({id:'Anchor'})
 const common = {
   id, name: label.optional(), material: label.optional(),
+  rotation:z.array(z.enum(rotationSteps)).max(256).optional()
+    .describe('Ordered 45° turns around world axes. A minus sign reverses the right-hand direction.'),
   orientation: z.enum(['xyz','xzy','yxz','yzx','zxy','zyx']).optional()
     .describe('World axes of length, width, thickness respectively. Defaults to xyz or the hardware preset.'),
   x: length.optional(), y: length.optional(), z: length.optional(),
@@ -35,8 +37,41 @@ const schema = z.strictObject({
   parts:z.array(shape).min(1).max(500),
 }).describe('Crosscut design v1. Part IDs must be unique. X right, Y up, Z toward the front. Positions use minimum corners. Forward references allowed. No cycles.')
 
+// The portable form uses model-space inch values regardless of display unit.
+// Its explicit dimensions avoid reapplying presets or snapping old geometry.
+const coordinate = z.number().min(-1e6).max(1e6)
+const dimension = z.number().positive().max(1e6)
+const exactAnchor = z.strictObject({target:id, from:edge, to:edge, offset:coordinate}).meta({id:'ExactAnchor'})
+const exactPart = z.strictObject({
+  id, name:label, material:z.string().max(160), kind:z.enum(['board','reference','hardware']),
+  length:dimension, width:dimension, thickness:dimension,
+  hardware:z.enum(hardwareTypes).optional(), gauge:dimension.optional(),
+  orientation:common.orientation.unwrap(), rotation:common.rotation,
+  x:coordinate.optional(), y:coordinate.optional(), z:coordinate.optional(),
+  anchors:z.strictObject({x:exactAnchor.optional(), y:exactAnchor.optional(), z:exactAnchor.optional()}).optional(),
+})
+const exactSchema = schema.extend({
+  measurements:z.literal('exact-inches'), parts:z.array(exactPart).max(500),
+}).describe('Crosscut v1 portable export. All dimensions, positions and offsets are exact inch values. The unit field selects the displayed unit.')
+
 export function designJsonSchema() {
-  return z.toJSONSchema(schema, { io:'input' })
+  return z.toJSONSchema(z.union([schema,exactSchema]), { io:'input' })
+}
+
+function exactPartFromJSON(input:z.infer<typeof exactPart>):Part {
+  for (const axis of axes) {
+    if (Boolean(input.anchors?.[axis]) === (input[axis]!==undefined))
+      throw Error(input.id+' needs exactly one position or anchor for '+axis+'.')
+  }
+  if (input.kind!=='hardware' && (input.hardware!==undefined || input.gauge!==undefined))
+    throw Error(input.id+' has hardware fields on a non-hardware part.')
+  if (input.hardware==='strap' && input.gauge!==undefined)
+    throw Error(input.id+' uses thickness instead of gauge.')
+  if ((input.hardware==='screw' || input.hardware==='nail') && input.width!==input.thickness)
+    throw Error(input.id+' needs matching head width and thickness.')
+  // Legacy clamps intentionally have no hardware type or gauge. Their original
+  // envelopes determine the frame dimensions in the same way as in the editor.
+  return normalizeHardware({x:0,y:0,z:0,...input})
 }
 
 function partFromJSON(input:z.infer<typeof shape>, unit:Unit):Part {
@@ -63,6 +98,7 @@ function partFromJSON(input:z.infer<typeof shape>, unit:Unit):Part {
     }
   }
   part.orientation=input.orientation ?? part.orientation
+  if (input.rotation) part.rotation=input.rotation
   for(const key of ['length','width','thickness'] as const) {
     if(input[key]!==undefined) part[key]=measured(input[key],key,true)
   }
@@ -88,18 +124,20 @@ export function parseDesignJson(text:string, name=''):Design {
   const title=name.trim()
   if (title.length>160) throw Error('Use at most 160 characters for the project name.')
   if (!text.trim()) return { title:title || 'Untitled project', unit:'in', parts:[] }
-  if (text.length>1_048_576) throw Error('Use at most 1,048,576 characters of JSON.')
+  if (text.length>4_194_304) throw Error('Use at most 4,194,304 characters of JSON.')
   let raw:unknown
   try {raw=JSON.parse(text)}
   catch (e) {throw Error('Invalid JSON. '+(e as Error).message)}
-  const parsed=schema.safeParse(raw)
+  const exact=typeof raw==='object' && raw!==null && 'measurements' in raw && raw.measurements==='exact-inches'
+  const parsed=exact ? exactSchema.safeParse(raw) : schema.safeParse(raw)
   if (!parsed.success) {
     const issue=parsed.error.issues[0]
     const path=issue.path.map(k=>typeof k==='number'?'['+k+']':'.'+String(k)).join('').slice(1)
     throw Error((path || 'Design')+' — '+issue.message)
   }
   const {data}=parsed
-  const parts=data.parts.map(item=>partFromJSON(item,data.unit))
+  const parts='measurements' in data ? data.parts.map(exactPartFromJSON) :
+    data.parts.map(item=>partFromJSON(item,data.unit))
   const ids=new Set<string>()
   for (const item of parts) {
     if(ids.has(item.id)) throw Error('Duplicate part ID '+item.id+'. Use a unique ID for each part.')
@@ -109,5 +147,5 @@ export function parseDesignJson(text:string, name=''):Design {
     const target=item.anchors?.[axis]?.target
     if(target && !ids.has(target)) throw Error(item.id+'.anchors.'+axis+' targets missing part '+target+'.')
   }
-  return resolve({title:title || data.title?.trim() || 'Untitled project',unit:data.unit,parts})
+  return resolve({title:title || (exact ? data.title : data.title?.trim()) || 'Untitled project',unit:data.unit,parts})
 }
