@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { format } from '../units'
 import { anchors, axes, boxes, extent } from './geometry'
 import { useDrag, type Props } from './useDrag'
 import { usePan } from './usePan'
+import { Graphite, Hatch } from './Graphite'
 
 const accent = '#087b71'
 
@@ -27,6 +28,7 @@ function Dimension({from, to, at, start, vertical, text, color, limit}: {
 
 export function Projection(props: Props) {
   const {parts, view, selected, onSelect, unit, print, thumbnail} = props
+  const hatch = useId()
   const zoom = print || thumbnail ? 1 : props.zoom ?? 1
   const {enabled, start, preview, events} = useDrag(props)
   const ref = useRef<SVGSVGElement>(null)
@@ -66,6 +68,7 @@ export function Projection(props: Props) {
     aria-label={view + ' view'} style={{display:'block', userSelect:'none',
       pointerEvents:thumbnail?'none':undefined, touchAction:pan.enabled?'none':undefined,
       cursor: preview || pan.active ? 'grabbing' : pan.enabled ? 'grab' : undefined}}>
+    {!print && <defs><Hatch id={hatch}/></defs>}
     {objects.map(({part, faces}) => {
       const active = !print && !thumbnail && part.id === selected
       const reference = part.kind === 'reference'
@@ -75,13 +78,16 @@ export function Projection(props: Props) {
         style={{cursor:preview ? 'grabbing' : enabled ? 'grab' : onSelect ? 'pointer' : undefined,
           touchAction:enabled ? 'none' : undefined}}>
         <title>{part.id} · {part.name}</title>
-        {faces.map(({axis, points}) => <polygon key={axis}
+        {faces.map(({axis, points}) => part.kind === 'board' && !print ?
+          <Graphite key={axis} id={part.id} axis={axis} active={active} hatch={hatch}
+            points={points.map(p=>({x:x(p.x),y:y(p.y)}))}/> :
+          <polygon key={axis}
           points={points.map(p => x(p.x) + ',' + y(p.y)).join(' ')}
           fill={active ? (axis === 'y' ? '#e6f6f2' : '#cceae4') : reference ? 'transparent' :
             print || axis === 'y' ? '#fff' : axis === 'x' ? '#e9ebeb' : '#f9fafa'}/>)}
       </g>
     })}
-    {current && current.part.kind !== 'reference' && current.faces.map(({axis,points}) =>
+    {current && current.part.kind === 'board' && current.faces.map(({axis,points}) =>
       <polygon key={axis} pointerEvents="none" fill="none" stroke={accent} strokeWidth="1.1"
         strokeLinejoin="round" strokeDasharray="4 4"
         points={points.map(p => x(p.x) + ',' + y(p.y)).join(' ')}/>
