@@ -140,3 +140,9 @@ main:has(.divider.dragging){user-select:none}
 @container (max-width:590px){.pane-head .direction{display:none}.bar i{margin:0 3px}.workspace>.bar{padding:0 9px}}
 @container (max-width:470px){.workspace>.bar>span{display:none}.workspace>.bar>.spacer:first-of-type{display:none}.workspace>.bar{justify-content:space-between}.workspace>.bar button{padding:6px}}
 @media(max-width:740px){.divider{display:none}}
+.fields.four{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:14px}
+.inspector .meta{display:block;white-space:normal;line-height:1.45}
+.dialog:has(.four){width:min(505px,94vw)}
+.entry .fields .field small,.inspector .fields .field small{font-size:10px}
+.inspector .fields,.entry .fields{column-gap:11px}
+.inspector .fields label{font-size:11px}

@@ -1,8 +1,9 @@
+import {HardwarePicker, hardwareFields, hardwareName, hardwarePreset, normalizeHardware} from './hardware'
 import {useState, useEffect} from 'react'
-import {Copy,Link2,Trash2,ChevronDown,PencilLine} from 'lucide-react'
+import {Copy,Link2,Trash2,PencilLine} from 'lucide-react'
 import type {Part,Unit,Design,Axis,Anchor} from './model'
 import {axes,move,resolve} from './design'
-import {format,measure,parseLength} from './units'
+import {format,measure,parseEdit,approximate,snap,ticks} from './units'
 import {orientations,edges,kinds,nextId,newBoard,change,without,readRows,instruction,affected} from './parts'
 import {Modal} from './ProjectBar'
 
@@ -12,14 +13,26 @@ function Field({value,label,onChange,unit}:{value:number;label:string;unit:Unit;
  const shown=measure(value,unit)
  const [input,set]=useState(shown)
  useEffect(()=>set(shown),[shown])
- return <label className="field">{label}<span><input aria-label={label} title={shown+' '+unit} value={input} onFocus={e=>e.target.select()} onChange={e=>set(e.target.value)}
- onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();if(e.key==='Escape'){e.currentTarget.value=shown;e.currentTarget.blur()}}}
- onBlur={e=>{const raw=e.target.value;set(shown);if(raw!==shown)onChange(parseLength(raw,unit))}}/><small>{unit}</small></span></label>
+ return <label className="field">{label}<span><input aria-label={label} title={format(value,unit)+(approximate(value,unit)?' · Rounded display. The model retains the original size.':'')} value={input} onFocus={e=>e.target.select()} onChange={e=>set(e.target.value)}
+ onKeyDown={e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+   e.preventDefault()
+   const n=parseEdit(input,unit)
+   if(Number.isFinite(n))set(measure(n+(e.key==='ArrowUp'?1:-1)/ticks(unit),unit))
+ }if(e.key==='Enter')e.currentTarget.blur();if(e.key==='Escape'){e.currentTarget.value=shown;e.currentTarget.blur()}}}
+ onBlur={e=>{const raw=e.target.value;set(shown);if(raw!==shown)onChange(parseEdit(raw,unit))}}/><small>{approximate(value,unit)&&input===shown?'≈ ':''}{unit}</small></span></label>
 }
 const dims=['length','width','thickness'] as const
 function caption(p:Part,key:typeof dims[number]){
  if(key==='width'&&p.orientation[1]==='z')return 'Depth'
  return key[0].toUpperCase()+key.slice(1)
+}
+function measurements(part:Part){
+ return part.kind==='hardware'?hardwareFields(part):dims.map(key=>({key,label:caption(part,key),value:part[key]}))
+}
+function snappedPreset(p:Part,unit:Unit){
+ const result={...p}
+ for(const field of hardwareFields(p))result[field.key]=snap(field.value,unit)
+ return normalizeHardware(result)
 }
 function selectOptions(values:Record<string,string>){
  return Object.entries(values).map(([v,name])=><option key={v} value={v}>{name}</option>)
@@ -27,7 +40,17 @@ function selectOptions(values:Record<string,string>){
 function Details({design,initial,edit,close,apply,report}:Editor & {initial:Part;edit:boolean;close:()=>void}){
  const [part,set]=useState(initial)
  const unit=design.unit
- const fields=[...dims,...axes]
+ const fields=measurements(part)
+ const positions=axes.map(key=>({key,label:key.toUpperCase(),value:part[key]}))
+ function selectKind(kind:Part['kind']){
+   const id=edit?part.id:nextId(design.parts,kind)
+   if(kind==='hardware'){
+    set(snappedPreset(hardwarePreset({...part,id},'screw'),unit))
+   }else if(part.kind==='hardware'){
+    const defaults=initial.kind==='hardware'?newBoard(design.parts,undefined,unit):initial
+    set({...defaults,id,kind,x:part.x,y:part.y,z:part.z,anchors:part.anchors})
+   }else set({...part,kind,id})
+ }
  return <Modal title={(edit?'Edit ':'Add ')+part.id} close={close}>
  <form className="entry" onSubmit={e=>{
    e.preventDefault()
@@ -35,26 +58,27 @@ function Details({design,initial,edit,close,apply,report}:Editor & {initial:Part
    const updated={...part,name:part.name.trim(),material:part.material.trim()}
    if(!updated.name)return report('Enter a part name.')
    const pos:Partial<Record<Axis,number>>={}
-   for(const k of fields){
+   for(const {key:k,value} of [...fields,...positions]){
     const val=String(form.get(k))
-    if(val===measure(initial[k],unit))continue
-    const n=parseLength(val,unit)
+    if(val===measure(value,unit))continue
+    const n=parseEdit(val,unit)
     if(k==='x'||k==='y'||k==='z')pos[k]=n
     else updated[k]=n
    }
    try{
-    const p=move(updated,pos)
+    const p=move(normalizeHardware(updated),pos)
     const next=edit?change(design,p):resolve({...design,parts:[...design.parts,p]})
     apply(next,p.id);close()
    }catch(e){report((e as Error).message)}
  }}>
  <label>Name<input className="control" autoFocus required maxLength={160} onFocus={e=>e.target.select()} value={part.name} onChange={e=>set({...part,name:e.target.value})}/></label>
- <div className="pair"><label>Type<select className="control" value={part.kind} onChange={e=>{const kind=e.target.value as Part['kind'];set({...part,kind,id:edit?part.id:nextId(design.parts,kind)})}}>{selectOptions(kinds)}</select></label>
+ <div className="pair"><label>Type<select className="control" value={part.kind} onChange={e=>selectKind(e.target.value as Part['kind'])}>{selectOptions(kinds)}</select></label>
  <label>Material<input className="control" maxLength={160} value={part.material} onChange={e=>set({...part,material:e.target.value})}/></label></div>
+ {part.kind==='hardware'&&<HardwarePicker part={part} onChange={p=>set(snappedPreset(p,unit))}/>}
  <label>Orientation<select className="control" value={part.orientation} onChange={e=>set({...part,orientation:e.target.value as Part['orientation']})}>{selectOptions(orientations)}</select></label>
- {[dims,axes].map(group=><div key={group[0]} className="fields">{group.map(k=><label className="field" key={k}>
- {k==='x'||k==='y'||k==='z'?k.toUpperCase():caption(part,k)}<span><input required name={k} defaultValue={measure(initial[k],unit)}/><small>{unit}</small></span></label>)}</div>)}
- <small>Position uses the left, bottom and rear corner. Positive X goes right, Y up and Z toward the front.</small>
+ {[fields,positions].map((group,i)=><div key={i===0?part.hardware??part.kind:'pos'} className={'fields'+(group.length===4?' four':'')}>{group.map(({key,label,value})=><label className="field" key={key}>
+ {label}<span><input required name={key} aria-label={label} defaultValue={measure(value,unit)}/><small>{approximate(value,unit)?'≈ ':''}{unit}</small></span></label>)}</div>)}
+  <small>Position uses the left, bottom and rear corner. Positive X goes right, Y up and Z toward the front.</small>
  <button className="primary">{edit?'Update part':'Add to design'}</button>
  </form></Modal>
 }
@@ -70,7 +94,7 @@ function Attachments({design,part,close,apply,report}:Editor & {part:Part;close:
   const anchors={...links}
   for(const a of axes){
    const link=anchors[a],raw=String(data.get(a))
-   if(link&&raw!==measure(link.offset,unit))anchors[a]={...link,offset:parseLength(raw,unit)}
+   if(link&&raw!==measure(link.offset,unit))anchors[a]={...link,offset:parseEdit(raw,unit)}
   }
   try{apply(change(design,{...part,anchors}),part.id,true);close()}catch(err){report((err as Error).message)}
  }}>
@@ -117,20 +141,20 @@ export function usePartEditor(opts:Editor){
  const {design,part,apply,report}=opts
  const [mode,set]=useState<Input>('')
  const close=()=>{set('');report('')}
- const edit=(p:Part)=>{try{apply(change(design,p),p.id)}catch(err){report((err as Error).message)}}
+ const edit=(p:Part)=>{try{apply(change(design,normalizeHardware(p)),p.id)}catch(err){report((err as Error).message)}}
  const unit=design.unit
  const inspector=part&&<div className="inspector" key={part.id+unit}>
  <div className="row"><h2>{part.name}</h2><div className="spacer"/>
  <button title="Edit part" onClick={()=>set('edit')}><PencilLine/></button>
  <button title="Duplicate part" onClick={()=>set('duplicate')}><Copy/></button>
  <button title="Remove part" onClick={()=>set('remove')}><Trash2/></button></div>
- <button className="meta" onClick={()=>set('edit')}>{kinds[part.kind]} · {part.material||'No material'}<ChevronDown size={13}/></button>
- <h3>Dimensions</h3><div className="fields">{dims.map(k=><Field key={k} label={caption(part,k)} value={part[k]} unit={unit} onChange={n=>edit({...part,[k]:n})}/>)}</div>
+ <div className="meta">{part.kind==='hardware'?hardwareName(part):kinds[part.kind]} · {part.material||'No material'}</div>
+ <h3>Dimensions</h3><div className={'fields'+(measurements(part).length===4?' four':'')}>{measurements(part).map(({key,label,value})=><Field key={key} label={label} value={value} unit={unit} onChange={n=>edit({...part,[key]:n})}/>)}</div>
  <h3>Position</h3><div className="fields">{axes.map(a=><Field key={a} label={a.toUpperCase()} value={part[a]} unit={unit} onChange={n=>edit(move(part,{[a]:n}))}/>)}</div>
  <div className="tools"><button onClick={()=>set('links')}><Link2/>{Object.values(part.anchors??{}).some(Boolean)?'Edit attachments':'Attach to part'}</button>
- <button onClick={()=>set('edit')}>{orientations[part.orientation]}<ChevronDown size={14}/></button></div>
+ <div className="meta">{orientations[part.orientation]}</div></div>
  </div>
- const dialog=mode==='create'||(part&&(mode==='edit'||mode==='duplicate'))?<Details {...opts} initial={mode==='edit'?part!:newBoard(design.parts,mode==='duplicate'?part:undefined)} edit={mode==='edit'} close={close}/>:
+ const dialog=mode==='create'||(part&&(mode==='edit'||mode==='duplicate'))?<Details {...opts} initial={mode==='edit'?part!:newBoard(design.parts,mode==='duplicate'?part:undefined,unit)} edit={mode==='edit'} close={close}/>:
  mode==='links'&&part?<Attachments {...opts} part={part} close={close}/>:
  mode==='paste'||mode==='move'?<ImportParts {...opts} command={mode==='move'} close={close}/>:
  mode==='remove'&&part?<Modal title={'Remove '+part.id+'?'} close={close}>
