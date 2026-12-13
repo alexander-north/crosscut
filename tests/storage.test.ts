@@ -222,7 +222,7 @@ test('gallery uses the latest revision, preserves hardware during unit changes a
   const path = '/api/projects'
   const gallery = async (cookie: string) =>
     (await request(path + '?drawings=1', cookie)).json() as Promise<{ projects: Project[]; more: boolean }>
-  const parts = [board, { ...board, id: 'B', kind: 'hardware', width: 0.1875, gauge: 0.09375, hardware: 'screw' }]
+  const parts = [board, { ...board, id: 'B', kind: 'hardware', width: 0.1875, thickness: 0.1875, gauge: 0.09375, hardware: 'screw' }]
   const created = await (await request(path, alice, 'POST', { design: { ...design, parts } })).json() as Project
   const url = path + '/' + created.id
   const edited = { ...design, title: 'Renamed', unit: 'mm', parts }
