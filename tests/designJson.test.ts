@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parseDesignJson, designJsonSchema } from '../src/designJson'
 import { designPrompt, exampleJSON } from '../src/designPrompt'
-import { hardwareTypes, size } from '../src/model'
-import { resolve } from '../src/design'
+import { hardwareTypes, size, type Design, type Part } from '../src/model'
+import { exportDesignJson } from '../src/exportDesign'
+import { example, resolve } from '../src/design'
 
 const board = {id:'Rail-1',length:36,width:'3 1/2',thickness:'3/4'}
 const input = (parts:unknown[],unit='in') => JSON.stringify({version:1,unit,parts})
@@ -81,4 +82,65 @@ test('reject invalid, competing, missing and cyclic attachments before storage',
   assert.throws(()=>parseDesignJson(input([{...a,x:0},b])),/both x/)
   assert.throws(()=>parseDesignJson(input([a,{...b,anchors:{z:{target:'a'}}}])),/circular/)
   assert.throws(()=>parseDesignJson(input([{...a,anchors:{y:{target:'b',to:.3}}},b])),/anchors.y.to/)
+})
+test('exact export preserves a blank project and omits private and revision fields',()=>{
+  const blank:Design={title:'New drawing',unit:'mm',parts:[]}
+  assert.deepEqual(parseDesignJson(exportDesignJson(blank)),blank)
+  const original=example()
+  const document={
+    ...original,owner:'private',id:'private',revision:'private',updatedAt:'private',
+    parts:original.parts.map(p=>({...p,extra:'private'})),
+  }
+  const text=exportDesignJson(document)
+  assert.ok(!text.includes('private'))
+  assert.deepEqual(parseDesignJson(text),original)
+  assert.equal(parseDesignJson(text,'Rename').title,'Rename')
+})
+
+test('mixed units, off-grid locations and anchored rotated parts round-trip without drift',()=>{
+  const first=parseDesignJson(input([{...board,length:'427 mm',width:'3 1/2 in',thickness:'20 mm',
+    rotation:['z','x','-z'],x:'1/2 in',y:'-16 mm',z:'7/16 in'}],'mm'))
+  const rail={...first.parts[0],x:1/3,y:-Math.SQRT2/3,z:1.23e-8}
+  const shelf:Part={...rail,id:'P2',rotation:['-x','-y','z'],anchors:{
+    x:{target:rail.id,from:.5,to:.5,offset:-2/3},
+    y:{target:rail.id,from:0,to:1,offset:1/29},
+  }}
+  const original=resolve({...first,parts:[shelf,rail]})
+  let next=original
+  for (let i=0;i<3;i++) next=parseDesignJson(exportDesignJson(next))
+  assert.deepEqual(next,original)
+  const portable=JSON.parse(exportDesignJson(original))
+  assert.equal(portable.measurements,'exact-inches')
+  assert.equal(portable.unit,'mm')
+  assert.equal(portable.parts[0].x,undefined)
+  assert.equal(portable.parts[1].x,rail.x)
+  assert.equal(portable.parts[0].anchors.x.offset,-2/3)
+  portable.parts[0].x=2
+  assert.throws(()=>parseDesignJson(JSON.stringify(portable)),/one position/)
+})
+
+test('legacy clamp envelopes, hardware, references and empty labels remain editable',()=>{
+  const original=example()
+  const clamp=original.parts.find(part=>part.kind==='hardware')!
+  delete clamp.hardware
+  delete clamp.gauge
+  clamp.width=0.4
+  clamp.material=''
+  clamp.anchors={}
+  const restored=parseDesignJson(exportDesignJson(original))
+  assert.deepEqual(restored,original)
+  const all=parseDesignJson(input(hardwareTypes.map(hardware=>({kind:'hardware',id:hardware,hardware}))))
+  assert.deepEqual(parseDesignJson(exportDesignJson(all)),all)
+})
+
+test('ordered world-axis turns reject unsupported or oversized sequences on either import path',()=>{
+  const valid=['x','-y','z','-x','y','-z']
+  const parsed=parseDesignJson(input([{...board,rotation:valid}]))
+  assert.deepEqual(parsed.parts[0].rotation,valid)
+  for (const rotation of [['X'],['z','bad'],Array(257).fill('y'),[2],null,'xy']) {
+    assert.throws(()=>parseDesignJson(input([{...board,rotation}])),/rotation/)
+    const exact=JSON.parse(exportDesignJson(parsed))
+    exact.parts[0].rotation=rotation
+    assert.throws(()=>parseDesignJson(JSON.stringify(exact)),/rotation/)
+  }
 })

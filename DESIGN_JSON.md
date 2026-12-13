@@ -7,6 +7,14 @@ In **Projects → New project**, paste one JSON object below the name. A typed n
 - [Version 1 JSON Schema](public/design-v1.schema.json) defines the accepted fields.
 - [Wall shelf example](public/design-v1.example.json) includes forward references, center alignment, brackets and a reference wall.
 
+## Export and reopen
+
+On the Projects page, open a card’s **…** menu and choose **Export as JSON**. To open the download as a new project, paste its contents into **New project**. **Duplicate** creates an independent project directly from the card.
+
+The exported object contains the design title, display unit and measured parts. It omits account details, project ID, revision history and view settings. The marker `"measurements": "exact-inches"` means numeric dimensions, positions and offsets are stored in inches at full precision, even if `unit` is `mm`. Keep this marker on exports. The file includes either a position or an anchor on each axis. Empty projects can also be exported and restored.
+
+For a new hand-written design, omit the marker to use the project unit and normal editor rounding.
+
 ## Minimal example
 
 ```json
@@ -34,6 +42,8 @@ In **Projects → New project**, paste one JSON object below the name. A typed n
 Use `in` or `mm` for the project unit. Numbers and fractions such as `"3 1/2"` use that unit. Explicit suffixes such as `"3/4 in"`, `"20 mm"` and `"2 cm"` override it. Inputs follow the editor grid of 1/16 inch or 1 mm. Board dimensions must remain positive after rounding. Use 1 to 500 parts, each with a unique case-sensitive string ID of 1–32 ASCII letters, digits, hyphens or underscores, starting with a letter or digit.
 
 Each board or reference takes actual `length`, `width` and `thickness`. Its `orientation` maps these three dimensions to the world axes in that order. The default is `xyz`. Use `xzy` for a flat shelf spanning left to right. X increases right, Y up and Z toward the front.
+
+Optional `rotation` is an ordered list of up to 256 turns after orientation. Each turn is 45 degrees around a world axis using the right-hand rule. Choose `"x"`, `"y"` or `"z"`, or prefix a minus sign to reverse the turn. For example, `["z", "z", "-x"]` turns 90 degrees around Z, then −45 degrees around X. Positions and anchors use the bounding box after rotation.
 
 Each axis can have a minimum-corner coordinate such as `"x": -2`, or an anchor. Omitted coordinates default to zero. Anchors align the moving part’s `from` edge with the target’s `to` edge and then add the signed `offset`. Edge values are 0 for minimum, 0.5 for center and 1 for maximum. All three optional values default to zero. Targets may appear later in the array. Every target must exist and the complete dependency graph must be acyclic.
 
