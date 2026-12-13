@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { ProjectionProps } from '../model'
 import { format } from '../units'
-import { anchors, boxes, extent } from './geometry'
+import { anchors, axes, boxes, extent } from './geometry'
+import { useDrag, type Props } from './useDrag'
 
 const accent = '#087b71'
 
@@ -20,7 +20,9 @@ function Dimension({from, to, at, start, vertical, text, color}: {
   </g>
 }
 
-export function Projection({parts, view, selected, onSelect, unit, print}: ProjectionProps) {
+export function Projection(props: Props) {
+  const {parts, view, selected, onSelect, unit, print} = props
+  const {enabled, start, preview, events} = useDrag(props)
   const ref = useRef<SVGSVGElement>(null)
   const [[w,h], resize] = useState([480,300])
   useLayoutEffect(() => {
@@ -30,8 +32,9 @@ export function Projection({parts, view, selected, onSelect, unit, print}: Proje
     observer.observe(ref.current!)
     return () => observer.disconnect()
   }, [])
-  const objects = boxes(parts, view)
-  const box = extent(objects)
+  const showing = preview ? parts.map(p => p.id === preview.part.id ? {...p,...preview.position} : p) : parts
+  const objects = boxes(showing, view)
+  const box = preview?.frame ?? extent(objects)
   const width = box.right - box.left, height = box.bottom - box.top
   const dim = view !== 'Three-quarter'
   const labels = print && (!dim || view === 'Front' || view === 'Back') ? anchors(objects) : []
@@ -45,14 +48,16 @@ export function Projection({parts, view, selected, onSelect, unit, print}: Proje
   const measure = current || (solids.length ? extent(solids) : box)
   const color = current ? accent : print ? '#111' : '#495254'
 
-  return <svg ref={ref} width="100%" height="100%" viewBox={`0 0 ${w} ${h}`}
-    aria-label={view + ' view'} style={{display:'block', userSelect:'none'}}>
+  return <svg ref={ref} width="100%" height="100%" viewBox={`0 0 ${w} ${h}`} {...events}
+    aria-label={view + ' view'} style={{display:'block', userSelect:'none', cursor: preview ? 'grabbing' : undefined}}>
     {objects.map(({part, faces}) => {
       const active = !print && part.id === selected
       const reference = part.kind === 'reference'
       return <g key={part.id} stroke={active ? accent : reference ? '#737a7a' : '#192023'}
         strokeWidth={active ? 1.7 : 1.1} strokeLinejoin="round" strokeDasharray={reference ? '5 4' : undefined}
-        onClick={() => onSelect?.(part.id)} style={{cursor:onSelect ? 'pointer' : undefined}}>
+        onPointerDown={e => start(e,part,scale,box)}
+        style={{cursor:preview ? 'grabbing' : enabled ? 'grab' : onSelect ? 'pointer' : undefined,
+          touchAction:enabled ? 'none' : undefined}}>
         <title>{part.id} · {part.name}</title>
         {faces.map(({axis, points}) => <polygon key={axis}
           points={points.map(p => x(p.x) + ',' + y(p.y)).join(' ')}
@@ -76,5 +81,11 @@ export function Projection({parts, view, selected, onSelect, unit, print}: Proje
       <Dimension vertical from={-y(measure.bottom)} to={-y(measure.top)} start={x(measure.right)}
         at={x(box.right)+22} color={color} text={format(measure.bottom-measure.top,unit)}/>
     </>}
+    {preview?.position && <text x={w/2} y={14} textAnchor="middle" fontSize="12"
+      fontFamily="'IBM Plex Mono', monospace" fill={accent} stroke="white"
+      strokeWidth="5" paintOrder="stroke" pointerEvents="none">
+      {axes.filter(a => preview.position![a] !== preview.part[a])
+        .map(a => a.toUpperCase()+' '+format(preview.position![a]-preview.part[a],unit)).join('  ·  ')}
+    </text>}
   </svg>
 }
