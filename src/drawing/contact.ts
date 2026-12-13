@@ -4,11 +4,11 @@ import { axes } from './geometry'
 const tolerance = 1e-9
 type Solid = { part:Part; max:Point }
 
-export function contactTargets(part:Part, visible:Part[]): Solid[] {
+export function contactTargets(part:Part, visible:Part[], hidden:Part[] = []): Solid[] {
   // Descendants follow the moving part, so none of them can provide
   // an independent bearing surface. Build this set once per drag.
   const children = new Map<string,Set<string>>()
-  for (const p of visible) for (const anchor of Object.values(p.anchors ?? {})) {
+  for (const p of [...visible,...hidden]) for (const anchor of Object.values(p.anchors ?? {})) {
     if (!anchor) continue
     if (!children.has(anchor.target)) children.set(anchor.target,new Set())
     children.get(anchor.target)!.add(p.id)
