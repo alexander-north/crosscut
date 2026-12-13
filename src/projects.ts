@@ -114,6 +114,7 @@ export function useProjects() {
   const journalId=useRef(crypto.randomUUID())
   const [history,setHistory] = useState<Design[]>([]), [future,setFuture] = useState<Design[]>([])
   const [saving,setSaving] = useState(false), [saveError,setSaveError] = useState('')
+  const [needsLogin,setNeedsLogin] = useState(false)
   const active = useRef({doc,design})
   const flight = useRef<Promise<boolean>|null>(null)
   const locked = useRef(false)
@@ -130,7 +131,7 @@ export function useProjects() {
     const next = resolve(stored.design)
     active.current = {doc:stored,design:next}
     setDoc(stored); setDesign(next); setHistory([]); setFuture([]); setSaveError('')
-    setHome(false)
+    setHome(false); setNeedsLogin(false)
     window.history.replaceState(null,'','#project/'+stored.id)
   }
 
@@ -176,7 +177,7 @@ export function useProjects() {
   function flush():Promise<boolean> {
     if (flight.current) return flight.current
     if (same(active.current.design,active.current.doc.design)) return Promise.resolve(true)
-    setSaving(true); setSaveError('')
+    setSaving(true); setSaveError(''); setNeedsLogin(false)
     async function write() {
       let failures = 0
       while (!same(active.current.design,active.current.doc.design)) {
@@ -189,6 +190,7 @@ export function useProjects() {
           failures = 0
         } catch (e) {
           if (!account || (e instanceof ServiceError && e.status < 500) || ++failures > 2) {
+            setNeedsLogin(e instanceof ServiceError && [401,403].includes(e.status))
             setSaveError(message(e)); return false
           }
           await new Promise(resolve=>setTimeout(resolve, failures * 750))
@@ -292,11 +294,23 @@ export function useProjects() {
     await api('/auth/logout',account,'POST')
     window.location.replace('/')
   })
+  function reauthenticate() {
+    // Re-enter through the account chooser only after the current draft is
+    // safely in this tab. Recovery remains scoped to the original owner.
+    try {
+      const pending=read<Draft>(draftStore(account),draftKey(account)+'.draft.'+journalId.current)
+      if (pending && same(pending.design,active.current.design)) {
+        window.location.assign('/auth/login?prompt=login')
+        return
+      }
+    } catch { /* storage may be disabled */ }
+    report('Draft recovery is unavailable. Keep your editor open and sign in from another tab, then retry.')
+  }
   const login = ()=>run(async()=>{
     if (home || await flush()) window.location.assign('/auth/login')
   })
   return {design,commit,open,browse,projects,account,doc,dirty,signIn,logout,busy,ready,error,report,
-    home,toHome,create,copy,rename,remove,more,drafts,recover,saving,saveError,flush,login,
+    home,toHome,create,copy,rename,remove,more,drafts,recover,saving,saveError,flush,login,needsLogin,reauthenticate,
     canUndo:!!history.length,canRedo:!!future.length,undo,redo}
 }
 export type Projects = ReturnType<typeof useProjects>

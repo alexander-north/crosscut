@@ -65,7 +65,7 @@ export function ProjectBar({project:p,blocked}:{blocked:boolean;project:Projects
  <i/><div className="switch">{(['in','mm'] as const).map(u=><button key={u} className={unit===u?'on':''} onClick={()=>p.commit({...p.design,unit:u})}>{u}</button>)}</div>
  <i/><Account project={p}/>
  <button disabled={!p.design.parts.length} title="Print drawings" className="primary" onClick={()=>set('print')}><Printer/><span className="word">Print</span></button></header>
- {p.saveError&&<div className="save-failure" role="alert"><span>{p.saveError}</span><button onClick={()=>void p.flush()}><RefreshCw/>Retry</button><button onClick={()=>nameDialog(true)}><Files/>Save a copy</button></div>}
+ {p.saveError&&<div className="save-failure" role="alert"><span>{p.saveError}</span>{p.needsLogin&&<button onClick={p.reauthenticate}>Sign in again</button>}<button onClick={()=>void p.flush()}><RefreshCw/>Retry</button><button onClick={()=>nameDialog(true)}><Files/>Save a copy</button></div>}
  {(menu==='rename'||menu==='copy')&&<Modal title={menu==='copy'?'Save a copy':'Rename project'} close={close}>
  <form onSubmit={async e=>{
    e.preventDefault()
