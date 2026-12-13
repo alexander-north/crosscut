@@ -29,7 +29,8 @@ export function dragged(origin: Point, view: View, unit: Unit, dx: number, dy: n
   const ticks = unit === 'in' ? 16 : 25.4
   const position = { x:origin.x, y:origin.y, z:origin.z }
   if (view !== 'Three-quarter') for (const a of axes) {
-    const steps = Math.round((right[a]*dx + down[a]*dy)*ticks)
+    const delta = right[a]*dx + down[a]*dy
+    const steps = Math.sign(delta)*Math.round(Math.abs(delta)*ticks)
     if (steps) position[a] += steps/ticks
   }
   return position
@@ -61,6 +62,9 @@ export function boxes(parts: Part[], view: View) {
   // the two boxes. Center depth alone fails for unequal board lengths.
   const ordered: typeof items = []
   const seen = new Set<typeof items[number]>()
+  const behind = (b: typeof items[number], front: typeof items[number]) => axes.some(a =>
+    eye[a] > 0 ? b.max[a] <= front.part[a] + 1e-9 :
+    eye[a] < 0 && b.part[a] >= front.max[a] - 1e-9)
   function paint(item: typeof items[number]) {
     if (seen.has(item)) return
     seen.add(item)
@@ -68,9 +72,6 @@ export function boxes(parts: Part[], view: View) {
       for (const other of items) {
         if (other.right <= item.left || other.left >= item.right ||
             other.top >= item.bottom || other.bottom <= item.top) continue
-        const behind = (b: typeof item, front: typeof item) => axes.some(a =>
-          eye[a] > 0 ? b.max[a] <= front.part[a] + 1e-9 :
-          eye[a] < 0 && b.part[a] >= front.max[a] - 1e-9)
         if (behind(other, item) && !behind(item, other)) paint(other)
       }
     }
@@ -130,7 +131,7 @@ export function anchors(items: Projected[], limit = Infinity) {
   function place({id,targets}:typeof visible[number],label:number) {
     const cost = (p: XY) => Math.abs(p.x-label) + (p.y-top)*.05
     const point = targets.reduce((best,p) => cost(p) < cost(best) ? p : best)
-    return { id, point, label, targets }
+    return { id, point, label }
   }
   const assigned = visible.map(item => {
     const label = free.reduce((best,x) =>
