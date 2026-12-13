@@ -1,8 +1,8 @@
 import { HardwarePicker, hardwareFields, hardwareName, hardwarePreset, normalizeHardware } from './hardware'
 import { useState, useEffect } from 'react'
 import { Copy, Link2, Trash2, PencilLine } from 'lucide-react'
-import type { Part, Unit, Design, Axis, Anchor } from './model'
-import { axes, move, resolve } from './design'
+import type { Part, Unit, Design, Axis, Anchor, RotationStep } from './model'
+import { axes, move, resolve, rotatePart } from './design'
 import { format, measure, parseEdit, approximate, snap, ticks } from './units'
 import {
   orientations,
@@ -385,6 +385,17 @@ function ImportParts({
     </Modal>
   )
 }
+// Turns about different world axes cannot be summed independently.
+function rotationLabel(steps: RotationStep[]) {
+  const groups: { axis: string; degrees: number }[] = []
+  for (const step of steps) {
+    const axis = step.slice(-1).toUpperCase()
+    if (groups.at(-1)?.axis !== axis) groups.push({ axis, degrees: 0 })
+    groups.at(-1)!.degrees += step.startsWith('-') ? -45 : 45
+  }
+  return groups.map(({ axis, degrees }) => axis + ' ' + (degrees > 0 ? '+' : '') + degrees + '°').join(' → ')
+}
+
 export function usePartEditor(opts: Editor) {
   const { design, part, apply, report } = opts
   const [mode, set] = useState<Input>('')
@@ -397,6 +408,13 @@ export function usePartEditor(opts: Editor) {
       apply(change(design, normalizeHardware(p)), p.id)
     } catch (err) {
       report((err as Error).message)
+    }
+  }
+  function turn(p: Part, step: RotationStep | 'reset') {
+    try {
+      edit(rotatePart(p, step))
+    } catch (error) {
+      report((error as Error).message)
     }
   }
   const unit = design.unit
@@ -442,12 +460,53 @@ export function usePartEditor(opts: Editor) {
           />
         ))}
       </div>
+      <div className="rotation-title">
+        <h3>Rotation</h3>
+        {part.rotation?.length ? (
+          <span title={rotationLabel(part.rotation)}>{rotationLabel(part.rotation)}</span>
+        ) : null}
+        <button disabled={!part.rotation?.length} title="Reset rotation" onClick={() => turn(part, 'reset')}>
+          Reset
+        </button>
+      </div>
+      <div className="fields turns">
+        {axes.map((a, i) => {
+          const axis = a.toUpperCase()
+          const direction = ['Left–right', 'Vertical', 'Front–back'][i]
+          return (
+            <div key={a}>
+              <div className="axis-label">
+                <b>{axis}</b> {direction}
+              </div>
+              <div className="turn-pair">
+                {[true, false].map((reverse) => {
+                  const angle = reverse ? '−45°' : '+45°'
+                  const label = 'Rotate ' + angle + ' around ' + axis
+                  return (
+                    <button
+                      key={angle}
+                      title={label}
+                      aria-label={label}
+                      onClick={() => turn(part, reverse ? (('-' + a) as RotationStep) : a)}
+                    >
+                      {angle}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })}
+      </div>
       <div className="tools">
         <button onClick={() => set('links')}>
           <Link2 />
           {Object.values(part.anchors ?? {}).some(Boolean) ? 'Edit attachments' : 'Attach to part'}
         </button>
-        <div className="meta">{orientations[part.orientation]}</div>
+        <div className="meta">
+          {part.rotation?.length ? 'Base · ' : ''}
+          {orientations[part.orientation]}
+        </div>
       </div>
     </div>
   )

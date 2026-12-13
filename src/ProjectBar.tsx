@@ -1,17 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react'
-import {
-  Undo2,
-  Redo2,
-  ChevronDown,
-  Printer,
-  FolderOpen,
-  Files,
-  LogOut,
-  X,
-  ArrowUpRight,
-  Pencil,
-  RefreshCw,
-} from 'lucide-react'
+import { Undo2, Redo2, Printer, Download, LogOut, X, ArrowUpRight, Pencil, RefreshCw } from 'lucide-react'
 import type { Projects } from './projects'
 import type { PaperProps } from './model'
 import { Paper } from './paper'
@@ -63,15 +51,15 @@ export function Account({ project: p }: { project: Projects }) {
 }
 
 export function useProjectBar(p: Projects, blocked: boolean) {
-  const [menu, set] = useState<'' | 'menu' | 'rename' | 'copy' | 'print'>('')
-  const [name, rename] = useState('')
+  const [printing, print] = useState(false)
+  const [name, rename] = useState<string | null>(null)
   const [sheets, choose] = useState<PaperProps['sheets']>('both')
   const { unit, title } = p.design
-  const close = () => set('')
+  const close = () => print(false)
   const rev = p.dirty ? 0 : p.doc.revision
-  function nameDialog(copy: boolean) {
-    rename(copy ? title.slice(0, 153) + ' (copy)' : title)
-    set(copy ? 'copy' : 'rename')
+  function finishRename() {
+    if (name?.trim() && name.trim() !== title) p.commit({ ...p.design, title: name.trim() })
+    rename(null)
   }
   useEffect(() => {
     function keys(e: KeyboardEvent) {
@@ -79,7 +67,7 @@ export function useProjectBar(p: Projects, blocked: boolean) {
         close()
         return
       }
-      if (blocked || !p.ready || p.busy || menu || (!e.ctrlKey && !e.metaKey)) return
+      if (blocked || !p.ready || p.busy || printing || (!e.ctrlKey && !e.metaKey)) return
       const key = e.key.toLowerCase()
       if ((key === 'p' || key === 's') && e.target instanceof HTMLInputElement) {
         e.preventDefault()
@@ -91,7 +79,7 @@ export function useProjectBar(p: Projects, blocked: boolean) {
       }
       if (key === 'p') {
         e.preventDefault()
-        set('print')
+        print(true)
         return
       }
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
@@ -116,33 +104,28 @@ export function useProjectBar(p: Projects, blocked: boolean) {
     <div className="project-controls" inert={blocked}>
       <div className="project-info">
         <div className="project">
-          <button
-            title={title}
-            aria-expanded={menu === 'menu'}
-            aria-label={'Project menu · ' + title}
-            onClick={() => set(menu === 'menu' ? '' : 'menu')}
-          >
-            <span>{title}</span>
-            <ChevronDown size={15} />
-          </button>
-          {menu === 'menu' && (
+          {name === null ? (
             <>
-              <div className="scrim" onClick={close} />
-              <div className="menu">
-                <button onClick={p.toHome}>
-                  <FolderOpen />
-                  All projects
-                </button>
-                <button onClick={() => nameDialog(false)}>
-                  <Pencil />
-                  Rename…
-                </button>
-                <button onClick={() => nameDialog(true)}>
-                  <Files />
-                  Save a copy…
-                </button>
-              </div>
+              <span title={title}>{title}</span>
+              <button title="Rename project" aria-label="Rename project" onClick={() => rename(title)}>
+                <Pencil size={14} />
+              </button>
             </>
+          ) : (
+            <input
+              aria-label="Project name"
+              maxLength={160}
+              autoFocus
+              value={name}
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => rename(e.target.value)}
+              onBlur={finishRename}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return
+                if (e.key === 'Escape') rename(null)
+                if (e.key === 'Enter') e.currentTarget.blur()
+              }}
+            />
           )}
         </div>
         <small className="saved" role="status">
@@ -178,22 +161,29 @@ export function useProjectBar(p: Projects, blocked: boolean) {
   const header = (
     <>
       <header inert={blocked}>
-        <button
-          className="brand"
-          title="All projects"
-          aria-label="Crosscut · All projects"
-          onClick={p.toHome}
-        >
+        <div className="brand">
           <img src="/mark.svg" alt="" width={32} />
           Crosscut
-        </button>
+        </div>
+        <span className="home-rule" />
+        <a
+          className="home-link"
+          href="/"
+          onClick={(e) => {
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+            e.preventDefault()
+            p.toHome()
+          }}
+        >
+          Home
+        </a>
         <div className="spacer" />
         <Account project={p} />
         <button
           disabled={!p.design.parts.length}
           title="Print drawings"
           className="double-outline"
-          onClick={() => set('print')}
+          onClick={() => print(true)}
         >
           <Printer />
           Print
@@ -207,45 +197,13 @@ export function useProjectBar(p: Projects, blocked: boolean) {
             <RefreshCw />
             Retry
           </button>
-          <button onClick={() => nameDialog(true)}>
-            <Files />
-            Save a copy
+          <button onClick={p.exportJSON}>
+            <Download />
+            Export as JSON
           </button>
         </div>
       )}
-      {(menu === 'rename' || menu === 'copy') && (
-        <Modal title={menu === 'copy' ? 'Save a copy' : 'Rename project'} close={close}>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault()
-              if (menu === 'copy') {
-                if (await p.copy(name)) close()
-              } else {
-                p.commit({ ...p.design, title: name.trim() })
-                close()
-              }
-            }}
-          >
-            <label>
-              Project name
-              <input
-                className="control"
-                value={name}
-                autoFocus
-                onFocus={(e) => e.target.select()}
-                onChange={(e) => rename(e.target.value)}
-                required
-                maxLength={160}
-              />
-            </label>
-            <p>{p.account ? 'Private to ' + p.account.name : 'Stored in this browser on this device.'}</p>
-            <button className="primary" disabled={p.busy || !name.trim()}>
-              {menu === 'copy' ? 'Save copy' : 'Rename'}
-            </button>
-          </form>
-        </Modal>
-      )}
-      {menu === 'print' && (
+      {printing && (
         <div className="preview" role="dialog" aria-label="Print drawings">
           <div className="bar">
             <button onClick={close}>
@@ -275,5 +233,5 @@ export function useProjectBar(p: Projects, blocked: boolean) {
       )}
     </>
   )
-  return { controls, header, menuOpen: !!menu }
+  return { controls, header, menuOpen: printing || name !== null }
 }

@@ -131,7 +131,8 @@ export function Projection(props: Props) {
     {(preview?.position || preview?.blocked) && <text x={w/2} y={14} textAnchor="middle" fontSize="12"
       fontFamily="'IBM Plex Mono', monospace" fill={accent} stroke="white"
       strokeWidth="5" paintOrder="stroke" pointerEvents="none">
-      {preview.blocked ? 'No reachable surface' : axes.filter(a => preview.position![a] !== preview.part[a])
+      {preview.blocked ? (w >= 335 ? 'No surface · Turn off magnet to move freely' :
+        w >= 185 ? 'Turn off magnet to move' : 'Magnet locked') : axes.filter(a => preview.position![a] !== preview.part[a])
         .map(a => a.toUpperCase()+' '+format(preview.position![a]-preview.part[a],unit)).join('  ·  ')}
     </text>}
   </svg>
