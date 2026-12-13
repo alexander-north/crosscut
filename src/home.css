@@ -36,3 +36,12 @@ button.primary.danger:hover{background:#7f241f}
  .gallery-heading small{display:block;max-width:155px;line-height:1.5}
  .save-failure{flex-wrap:wrap}
 }
+.project-home .dialog:has(.design-import){width:min(520px,94vw)}
+.design-import{margin-top:18px}
+.design-import textarea{display:block;margin:7px 0 6px;font:12px/1.55 var(--mono);min-height:72px;max-height:44vh}
+.design-import a,.design-import button{display:inline-flex;align-items:center;gap:4px;color:var(--teal);font-size:12px;font-weight:540;text-decoration:none}
+.design-import a:hover{text-decoration:underline}
+.design-import button{padding:6px 0}
+.design-import button:hover{background:none;text-decoration:underline}
+.design-import textarea[aria-invalid="true"]{border-color:#ad4235}
+.design-import #json-error{margin:8px 0;color:#a13029;line-height:1.4;font-size:12px}

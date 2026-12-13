@@ -9,7 +9,7 @@ export const exampleJSON = `{
       "orientation": "xzy",
       "anchors": {
         "x": {"target": "back", "from": 0.5, "to": 0.5},
-        "y": {"target": "back", "offset": 2},
+        "y": {"target": "back", "offset": 3},
         "z": {"target": "back", "to": 1}
       }
     },
