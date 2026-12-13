@@ -1,3 +1,4 @@
+import { MotionLayout } from './MotionLayout'
 import { Home } from './Home'
 import { usePartEditor } from './PartEditor'
 import { translate, pasteGroup } from './selection'
@@ -32,12 +33,14 @@ import { without } from './parts'
 import { useWorkspace } from './workspace'
 
 function Pane({
+  slot,
   view,
   change,
   expand,
   full,
   children,
 }: {
+  slot: number
   view: View
   change: (v: View) => void
   expand: () => void
@@ -55,7 +58,7 @@ function Pane({
   const Icon =
     view === 'Three-quarter' ? Box : view === 'Top' || view === 'Underside' ? PanelTop : RectangleHorizontal
   return (
-    <section className="pane">
+    <section className="pane" data-slot={slot}>
       <div className="pane-head">
         <label className="view">
           <Icon />
@@ -271,7 +274,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
         },
   }
   return (
-    <div className="app">
+    <MotionLayout className="app" layoutKey={parts} visibilityKey={tools.hidden} direct={!!preview}>
       {bar.header}
       {(!project.ready || project.busy) && <div className="loading" aria-busy="true" />}
       <main style={tools.style} inert={bar.modal}>
@@ -302,6 +305,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
                 (view, i) =>
                   (full !== null ? i === full : layout === 'grid' || i < 2) && (
                     <Pane
+                      slot={i}
                       key={i}
                       view={view}
                       change={(v) => setAngles(angles.map((a, j) => (i === j ? v : a)))}
@@ -309,7 +313,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
                       full={full !== null}
                     >
                       <Projection
-                        key={tools.reset}
+                        key={tools.reset + view}
                         zoom={tools.zoom}
                         {...drag}
                         view={view}
@@ -466,6 +470,6 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
           {error} ×
         </button>
       )}
-    </div>
+    </MotionLayout>
   )
 }

@@ -80,7 +80,7 @@ export function Projection(props: Props) {
     {objects.map(({part, faces}) => {
       const active = !print && !thumbnail && (part.id === selected || !!props.selection?.includes(part.id))
       const reference = part.kind === 'reference'
-      return <g key={part.id} stroke={active ? accent : reference ? '#737a7a' : '#192023'}
+      return <g key={part.id} data-solid={print||thumbnail?undefined:part.id} stroke={active ? accent : reference ? '#737a7a' : '#192023'}
         strokeWidth={active ? 1.7 : 1.1} strokeLinejoin="round" strokeDasharray={reference ? '5 4' : undefined}
         onPointerDown={e => start(e,part,scale,box)}
         style={{cursor:preview ? 'grabbing' : enabled ? 'grab' : onSelect ? 'pointer' : undefined,
@@ -99,7 +99,7 @@ export function Projection(props: Props) {
     })}
     {hidden.length > 0 && <HiddenLines objects={hidden} view={view} x={x} y={y} scale={scale}/>}
     {objects.filter(b=>!print&&!thumbnail&&b.part.kind==='board'&&(b.part.id===selected||props.selection?.includes(b.part.id))).flatMap(b=>b.faces.map(({axis,points}) =>
-      <polygon key={b.part.id+axis} pointerEvents="none" fill="none" stroke={accent} strokeWidth="1.1"
+      <polygon key={b.part.id+axis} data-solid={b.part.id} pointerEvents="none" fill="none" stroke={accent} strokeWidth="1.1"
         strokeLinejoin="round" strokeDasharray="4 4"
         points={points.map(p => x(p.x) + ',' + y(p.y)).join(' ')}/>
     ))}

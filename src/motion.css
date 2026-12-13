@@ -1,0 +1,183 @@
+/* Keep the three timings shared by layout, short entrances and direct feedback.
+   No transition: all. In particular, never tween a drawing's pointer coordinates. */
+:root {
+  --ease: cubic-bezier(0.35, 0, 0.18, 1);
+  --layout-time: 460ms;
+  --enter-time: 240ms;
+  --control-time: 165ms;
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .app > main:not(:has(.divider.dragging)) {
+    transition: grid-template-columns var(--layout-time) var(--ease);
+  }
+  .divider:not(.dragging) {
+    transition: right var(--layout-time) var(--ease);
+  }
+  .pane {
+    transition-property: top, right, bottom, left;
+    transition-duration: var(--layout-time);
+    transition-timing-function: var(--ease);
+  }
+  .panes.single .pane {
+    z-index: 1;
+  }
+  .panes {
+    background: white;
+  }
+  .pane {
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  :is(
+    button,
+    .view,
+    input,
+    select,
+    textarea,
+    .part-line,
+    .home-link,
+    .site,
+    .saved,
+    .field,
+    .field small,
+    .turn-pair
+  ),
+  .divider::before,
+  .divider::after {
+    transition-property: color, background-color, border-color, box-shadow, opacity, outline-color;
+    transition-duration: var(--control-time);
+    transition-timing-function: ease-in-out;
+  }
+  .field:focus-within,
+  .field:focus-within small {
+    color: var(--teal);
+  }
+  :is(input, textarea, select.control):not([type='file']):focus {
+    background-color: #f7fcfb;
+    border-color: var(--teal);
+    box-shadow: 0 0 0 3px #0c796718;
+  }
+  :is(.heart, .visibility) svg,
+  .drawing :is(g, polygon, path) {
+    transition:
+      fill var(--control-time) ease,
+      stroke var(--control-time) ease,
+      stroke-width var(--control-time) ease;
+  }
+  .dialog,
+  .menu,
+  .inspector,
+  .transform-dock,
+  .empty,
+  .save-failure,
+  .recovery,
+  .error,
+  .import-preview,
+  #json-error {
+    animation: cc-enter var(--enter-time) var(--ease);
+  }
+  .drawing > svg,
+  .overlay,
+  .preview,
+  .project > input,
+  .project > span,
+  .public-label,
+  .drawing [data-hidden-part],
+  .drawing svg > g[data-solid] {
+    animation: cc-appear var(--enter-time) ease-out;
+  }
+  .gallery > article,
+  .part-line {
+    animation: cc-enter var(--enter-time) var(--ease);
+  }
+  .drawing [data-solid] {
+    transform-box: fill-box;
+    transform-origin: top left;
+  }
+  .dialog {
+    transition: width var(--layout-time) var(--ease);
+  }
+  @keyframes cc-appear {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes cc-enter {
+    from {
+      opacity: 0;
+      translate: 0 5px;
+    }
+  }
+}
+@media print, (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.departing-shape {
+  pointer-events: none;
+}
+.departing,
+.departing * {
+  animation: none !important;
+  pointer-events: none !important;
+}
+.former-overlay {
+  z-index: 15 !important;
+  display: grid;
+  place-items: center;
+  background: #172c314d;
+}
+.former-overlay .dialog {
+  width: min(440px, 94vw);
+}
+.former-overlay .dialog:has(.design-import) {
+  width: min(520px, 94vw);
+}
+.former-menu {
+  display: grid;
+  padding: 5px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.former-menu button {
+  justify-content: start;
+  padding: 10px;
+}
+.departing {
+  position: fixed;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 3;
+}
+.former-row {
+  display: flex;
+  align-items: center;
+  color: var(--dim);
+  background: #f4faf9;
+  border-radius: 6px;
+}
+.former-row button:first-child {
+  justify-content: start;
+  min-width: 0;
+  flex: 1;
+  gap: 10px;
+}
+.former-row button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.former-card .card-menu,
+.former-card .public-label,
+.former-card .heart {
+  display: none;
+}
+@media print, (prefers-reduced-motion: reduce) {
+  .departing,
+  .departing-shape {
+    display: none;
+  }
+}

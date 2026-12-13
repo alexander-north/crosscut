@@ -1,3 +1,4 @@
+import { MotionLayout } from './MotionLayout'
 import { useState, useEffect, type ReactNode } from 'react'
 import { HeartButton, VisibilityDialog } from './GalleryActions'
 import {
@@ -20,7 +21,8 @@ import { Paper } from './paper'
 
 export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   return (
-    <div
+    <MotionLayout
+      layoutKey={children}
       className="overlay"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) close()
@@ -39,7 +41,7 @@ export function Modal({ title, close, children }: { title: string; close: () => 
         </div>
         {children}
       </section>
-    </div>
+    </MotionLayout>
   )
 }
 
