@@ -1,0 +1,133 @@
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Projection } from '../drawing'
+import type { Design, PaperProps, Unit, View } from '../model'
+import { format } from '../units'
+import { groupParts, paginate, type Row } from './rows'
+import './paper.css'
+
+type DocumentInfo = Pick<PaperProps, 'design' | 'revision'>
+
+const concept: [View, string][] = [
+  ['Three-quarter', 'Front right'],
+  ['Top', 'Front at bottom'],
+  ['Underside', 'Front at top'],
+  ['Side', 'Right side · Front at left'],
+]
+
+function Drawing({ design, letter, view, direction }: {
+  design: Design
+  letter: string
+  view: View
+  direction: string
+}) {
+  return <figure className="cc-drawing">
+    <figcaption><b>{letter}</b>{view}<span>{direction}</span></figcaption>
+    <div>{design.parts.length
+      ? <Projection view={view} parts={design.parts} unit={design.unit} print />
+      : 'No parts'}</div>
+  </figure>
+}
+
+function Sheet({ design, revision, number, index = 1, count = 1, children }: DocumentInfo & {
+  number: '01' | '02'
+  index?: number
+  count?: number
+  children: ReactNode
+}) {
+  const label = number === '01' ? 'Concept' : 'Parts'
+  return <div className="cc-page">
+    <section className="cc-sheet" aria-label={label + ' sheet ' + index}>
+      <div className="cc-face">{children}</div>
+      <div className="cc-key">
+        <span>Schematic · Written dimensions govern</span>
+        {design.parts.some(part => part.kind === 'reference') && <span>Reference only</span>}
+        <strong>Crosscut</strong>
+      </div>
+      <div className="cc-block">
+        <div><small>Project</small><strong className={design.title.length > 42 ? 'cc-long' : ''}>
+          {design.title || 'Untitled'}
+        </strong></div>
+        <div><small>Revision</small>{revision}</div>
+        <div><small>Units</small>{design.unit === 'in' ? 'Inches' : 'Millimeters'}</div>
+        <div><small>Sheet{count > 1 && ' · Page ' + index + ' of ' + count}</small>{number} / {label}</div>
+      </div>
+    </section>
+  </div>
+}
+
+function Schedule({ rows, unit, hardware }: { rows: Row[]; unit: Unit; hardware: boolean }) {
+  if (!rows.length) return null
+  return <div className="cc-schedule">
+    <h3>{hardware ? 'Hardware' : 'Boards'}
+      <span>{hardware ? 'Existing · Schematic bounds' : 'Actual dimensions'}</span>
+    </h3>
+    <table>
+      <thead><tr>
+        <th>Part IDs</th><th>Name</th><th>Material</th>
+        <th>Thickness</th><th>Width</th><th>Length</th><th>Qty</th>
+      </tr></thead>
+      <tbody>{rows.map(({ ids, names, part }) => <tr key={part.id}>
+        <td>{ids.join(', ')}</td><td>{names.join(', ')}</td><td>{part.material}</td>
+        <td>{format(part.thickness, unit)}</td>
+        <td>{format(part.width, unit)}</td>
+        <td>{format(part.length, unit)}</td>
+        <td>{ids.length}</td>
+      </tr>)}</tbody>
+    </table>
+  </div>
+}
+
+function Parts({ design, revision }: DocumentInfo) {
+  const list = useRef<HTMLDivElement>(null)
+  const rows = useMemo(() => groupParts(design.parts), [design.parts])
+  const [layout, setLayout] = useState({ rows, pages: [rows] })
+  const pages = layout.rows === rows ? layout.pages : [rows]
+  useLayoutEffect(() => {
+    const el = list.current!
+    // Each row occurs once and every sheet uses identical column widths.
+    // Measure the actual wrapping, including a possible font swap.
+    function measure() {
+      const face = el.querySelector<HTMLElement>('.cc-face')!
+      const figure = el.querySelector<HTMLElement>('figure')!
+      const heights = Array.from(el.querySelectorAll<HTMLTableRowElement>('tbody tr'), tr => tr.offsetHeight)
+      const heading = el.querySelector('h3')!.offsetHeight + el.querySelector('thead')!.offsetHeight
+      const space = face.clientHeight - 3
+      setLayout({ rows, pages: paginate(rows, heights, space - figure.offsetHeight, space, heading) })
+    }
+    if (!rows.length) return
+    measure()
+    document.fonts.addEventListener('loadingdone', measure)
+    return () => {
+      document.fonts.removeEventListener('loadingdone', measure)
+    }
+  }, [rows, design.unit])
+  return <div ref={list} className="cc-parts">
+    {pages.map((page, i) => <Sheet key={i} design={design} revision={revision}
+      number="02" index={i + 1} count={pages.length}>
+      {i === 0 && <Drawing design={design} letter="E" view="Front" direction="Elevation" />}
+      {!rows.length && <div className="cc-none">No boards or hardware</div>}
+      <Schedule rows={page.filter(r => r.part.kind === 'board')} unit={design.unit} hardware={false} />
+      <Schedule rows={page.filter(r => r.part.kind === 'hardware')} unit={design.unit} hardware />
+    </Sheet>)}
+  </div>
+}
+
+export function Paper({ design, revision, sheets }: PaperProps) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current!
+    const observer = new ResizeObserver(([entry]) => {
+      el.style.setProperty('--paper-scale', String(entry.contentRect.width / 960))
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return <div className="cc-paper" ref={ref}>
+    {sheets !== 'parts' && <Sheet design={design} revision={revision} number="01">
+      <div className="cc-views">{concept.map(([view, direction], index) =>
+        <Drawing key={view} design={design} letter={'ABCD'[index]} view={view} direction={direction} />)}
+      </div>
+    </Sheet>}
+    {sheets !== 'concept' && <Parts design={design} revision={revision} />}
+  </div>
+}

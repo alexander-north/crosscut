@@ -1,0 +1,161 @@
+/* The same 254 × 186 mm drawing frame fits landscape Letter and A4. */
+.cc-paper {
+  --ink: #151719;
+  --muted: #404446;
+  --mono: 'IBM Plex Mono', monospace;
+  width: 100%;
+  max-width: 960px;
+  margin: auto;
+  text-align: left;
+  color: var(--ink);
+  font: 13px/1.25 'Inter Variable', sans-serif;
+  letter-spacing: normal;
+}
+
+.cc-paper *, .cc-paper *::before { box-sizing: border-box; }
+.cc-page {
+  height: calc(702px * var(--paper-scale, 1));
+  background: white;
+  box-shadow: 0 1px 6px #0002;
+}
+.cc-page + .cc-page, .cc-page + .cc-parts { margin-top: 24px; }
+.cc-sheet {
+  transform-origin: top left;
+  transform: scale(var(--paper-scale, 1));
+  width: 960px;
+  height: 702px;
+  border: 1.5px solid var(--ink);
+  background: white;
+  display: grid;
+  grid-template-rows: 1fr 32px 64px;
+}
+
+.cc-face { min-height: 0; }
+.cc-views {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  grid-template-rows: repeat(2,minmax(0,1fr));
+  height: 100%;
+}
+.cc-drawing {
+  margin: 0;
+  display: grid;
+  grid-template-rows: 36px minmax(0,1fr);
+}
+.cc-drawing:nth-child(odd) { border-right: 1px solid #898e90; }
+.cc-drawing:nth-child(-n+2) { border-bottom: 1px solid #898e90; }
+.cc-drawing figcaption {
+  padding: 8px 14px 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.cc-drawing figcaption b {
+  font: 13px/20px var(--mono);
+  width: 22px;
+  text-align: center;
+  border: 1px solid;
+}
+.cc-drawing figcaption span {
+  margin-left: auto;
+  color: var(--muted);
+  font: 11px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.cc-drawing > div { display: grid; place-items: center; color: var(--muted); }
+.cc-key {
+  display: flex;
+  gap: 28px;
+  align-items: center;
+  padding-inline: 14px;
+  border-top: 1px solid;
+  font-size: 12px;
+}
+.cc-key span + span::before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 26px;
+  border-top: 1px dashed;
+  margin-right: 6px;
+}
+.cc-key strong { margin-left: auto; font-size: 15px; letter-spacing: -.04em; }
+.cc-block {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 100px 144px 182px;
+  border-top: 1.5px solid;
+}
+.cc-block > div {
+  padding-inline: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  font: 17px/1.15 var(--mono);
+}
+.cc-block > div + div { border-left: 1px solid; }
+.cc-block small, .cc-schedule th, .cc-schedule h3 span {
+  font: 11px/1.2 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--muted);
+}
+.cc-block strong {
+  font: 650 19px/1.1 'Inter Variable', sans-serif;
+  letter-spacing: -.03em;
+  overflow-wrap: anywhere;
+  max-height: 42px;
+  overflow: hidden;
+}
+.cc-block strong.cc-long { font-size: 12px; line-height: 14px; }
+.cc-parts .cc-drawing { height: 267px; border-right: 0; border-bottom: 1px solid; }
+.cc-none { padding: 18px; }
+.cc-schedule { padding-inline: 14px; }
+.cc-schedule h3 {
+  margin: 0;
+  height: 41px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.cc-schedule table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: separate;
+  font: 13px/17px var(--mono);
+}
+.cc-schedule th, .cc-schedule td {
+  text-align: right;
+  vertical-align: top;
+  padding: 7px 5px;
+  border-bottom: 1px solid #9a9a9a;
+  overflow-wrap: anywhere;
+}
+.cc-schedule th { height: 27px; padding-block: 5px; border-block: 1px solid; }
+.cc-schedule th:first-child { width: 16%; }
+.cc-schedule th:nth-child(2) { width: 22%; }
+.cc-schedule th:nth-child(3) { width: 19%; }
+.cc-schedule th:last-child { width: 6%; }
+.cc-schedule :is(th,td):nth-child(-n+3) { text-align: left; }
+.cc-schedule td:is(:nth-child(2),:nth-child(3)) { font-family: 'Inter Variable', sans-serif; }
+
+@page { size: landscape; margin: 10mm; }
+@media print {
+  .cc-paper, .cc-parts { display: block; }
+  .cc-page {
+    height: auto;
+    box-shadow: none;
+    break-inside: avoid;
+  }
+  .cc-page + .cc-page, .cc-page + .cc-parts {
+    margin: 0;
+    break-before: page;
+  }
+  .cc-sheet { transform: none; }
+}
