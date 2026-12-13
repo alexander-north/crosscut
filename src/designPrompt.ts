@@ -46,6 +46,7 @@ Use version 1, unit "in" or "mm", a title and a parts array with 1–500 entries
 - For kind "hardware" choose hardware "screw", "nail", "c-clamp", "l-bracket", "c-bracket" or "strap". Omit dimensions to use the preset.
 - Give lengths as numbers in the project unit or strings like "1 1/2 in" or "80 mm". Use 1/16 inch or 1 mm increments.
 - X increases right, Y up, Z toward the viewer. The orientation string maps length, width, thickness in order to a permutation of xyz. Default boards use "xyz". A flat left-to-right shelf uses "xzy".
+- Optional rotation is an ordered list of 45-degree turns around world axes, using "x", "y", "z", "-x", "-y" or "-z". For example ["z","z"] turns 90 degrees. Positive turns follow the right-hand rule. Use at most 256 turns. Positions and anchors use the rotated bounding box.
 - For each axis supply either an absolute x, y or z minimum coordinate (default 0) or an entry in anchors. Each anchor requires the target ID. Align this part’s from edge to the target’s to edge, then add offset along that axis. Edge values are 0 minimum, 0.5 center or 1 maximum. Omitted from, to and offset default to 0. Forward references are allowed. Avoid cycles.
 
 Example

@@ -1,4 +1,4 @@
-import { size, type Design, type Part, type Axis, type Anchor } from './model'
+import { size, type Design, type Part, type Axis, type Anchor, type RotationStep } from './model'
 export const axes: Axis[] = ['x', 'y', 'z']
 export function resolve(design: Design): Design {
   const parts = design.parts.map((p) => ({ ...p }))
@@ -10,17 +10,20 @@ export function resolve(design: Design): Design {
     if (done.has(p.id)) return
     if (visiting.has(p.id)) throw Error('This would create a circular attachment.')
     visiting.add(p.id)
+    if (![p.length, p.width, p.thickness].every((n) => n >= 0.000001 && n <= 1e6))
+      throw Error('Check the part dimensions. Use positive measurements within 1,000,000 inches.')
+    const span = size(p)
     for (const axis of axes) {
       const anchor = p.anchors?.[axis]
       if (anchor) {
         const t = map.get(anchor.target)
         if (!t) throw Error('Attachment target is missing.')
         place(t)
-        p[axis] = t[axis] + size(t)[axis] * anchor.to - size(p)[axis] * anchor.from + anchor.offset
+        p[axis] = t[axis] + size(t)[axis] * anchor.to - span[axis] * anchor.from + anchor.offset
       }
       if (!(
-        size(p)[axis] >= 0.000001 &&
-        size(p)[axis] <= 1e6 &&
+        span[axis] >= 0.000001 &&
+        span[axis] <= 1e6 &&
         Math.abs(p[axis]) <= 1e6 &&
         Math.abs(anchor?.offset ?? 0) <= 1e6
       ))
@@ -42,6 +45,34 @@ export function move(p: Part, position: Partial<Record<Axis, number>>) {
   }
   return { ...p, ...position, anchors }
 }
+export function rotatePart(part: Part, turn: RotationStep | 'reset'): Part {
+  const rotation = turn === 'reset' ? [] : [...(part.rotation ?? [])]
+  if (turn !== 'reset') {
+    const axis = turn.slice(-1) as Axis
+    let count = turn === axis ? 1 : -1
+    while (rotation.at(-1)?.endsWith(axis)) count += rotation.pop() === axis ? 1 : -1
+    count %= 8
+    if (count > 4) count -= 8
+    if (count < -4) count += 8
+    for (let i = 0; i < Math.abs(count); i++) rotation.push(count < 0 ? (('-' + axis) as RotationStep) : axis)
+    if (rotation.length > 256) throw Error('Rotation limit reached. Undo a turn or reset rotation.')
+  }
+  const anchors = { ...part.anchors }
+  const next: Part = { ...part, rotation, anchors }
+  if (!rotation.length) delete next.rotation
+  const before = size(part),
+    after = size(next)
+  // Each anchor locates a fraction of the world span. Keep its centre fixed
+  // even when the anchor refers to the far edge or a previous turn.
+  for (const axis of axes) {
+    const delta = before[axis] - after[axis]
+    next[axis] += delta / 2
+    const a = anchors[axis]
+    if (a) anchors[axis] = { ...a, offset: a.offset + delta * (0.5 - a.from) }
+  }
+  return next
+}
+
 export function example(): Design {
   const panel: Part = {
     id: 'A01',

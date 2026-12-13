@@ -189,7 +189,9 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
   })
-  const show = (proposal?.next.parts ?? preview ?? parts).filter((p) => !tools.hidden.has(p.id))
+  const scene = proposal?.next.parts ?? preview ?? parts
+  const hiddenParts = scene.filter((p) => tools.hidden.has(p.id))
+  const show = scene.filter((p) => !tools.hidden.has(p.id))
   useEffect(() => {
     const cancel = (e: KeyboardEvent) => {
       if (e.key === 'Escape') propose(null)
@@ -235,7 +237,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
               ))}
             </div>
           </div>
-          {show.length ? (
+          {scene.length ? (
             <div className={'panes ' + (full == null ? layout : 'single')}>
               {angles.map(
                 (view, i) =>
@@ -252,6 +254,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
                         zoom={tools.zoom}
                         magnetic={tools.magnetic}
                         parts={show}
+                        hiddenParts={hiddenParts}
                         unit={unit}
                         view={view}
                         selected={proposal?.id ?? part?.id}
@@ -285,31 +288,10 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
           ) : (
             <div className="empty">
               <Box size={36} />
-              {parts.length ? (
-                <>
-                  <h2>All parts hidden</h2>
-                  <button
-                    className="primary"
-                    onClick={() =>
-                      tools.visibility(
-                        parts.map((p) => p.id),
-                        true,
-                      )
-                    }
-                  >
-                    <Eye />
-                    Show all
-                  </button>
-                </>
-              ) : (
-                <>
-                  <h2>Start your drawing</h2>
-                  <button className="double-outline" onClick={() => editor.set('create')}>
-                    <Plus />
-                    Add board
-                  </button>
-                </>
-              )}
+              <h2>Start your drawing</h2>
+              <button className="double-outline" onClick={() => editor.set('create')}>
+                <Plus /> Add board
+              </button>
             </div>
           )}
           <footer>

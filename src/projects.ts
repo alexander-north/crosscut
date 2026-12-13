@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Design } from './model'
 import { example, resolve } from './design'
+import { downloadDesign } from './exportDesign'
 
 export type Document = { id:string; title:string; revision:number; updatedAt:string; design:Design }
 type Account = { id:string; name:string }
@@ -11,7 +12,7 @@ const libraryKey = 'crosscut.library.1'
 const endpoint = '/api/projects'
 const same = (a:Design, b:Design) => JSON.stringify(a) === JSON.stringify(b)
 const message = (error:unknown) => error instanceof Error ? error.message : 'Could not save the project.'
-const stale = 'This project changed in another tab. Save a copy to keep your edits.'
+const stale = 'This project changed in another tab. Return to Projects to recover your draft.'
 const fresh = (design:Design):Document => ({
   id:'', title:design.title, updatedAt:new Date().toISOString(), revision:0, design,
 })
@@ -129,6 +130,8 @@ export function useProjects() {
 
   function enter(stored:Document) {
     const next = resolve(stored.design)
+    // Every editor gets a new journal, including after leaving a conflicted draft.
+    journalId.current=crypto.randomUUID()
     active.current = {doc:stored,design:next}
     setDoc(stored); setDesign(next); setHistory([]); setFuture([]); setSaveError('')
     setHome(false); setNeedsLogin(false)
@@ -252,10 +255,15 @@ export function useProjects() {
   const create = (next:Design)=>run(async()=>enter(await persist(account,resolve(next))))
   function toHome() {
     return run(async()=>{
-      if (!await flush()) return
+      if (!saveError || flight.current) await flush()
+      const pending=recovery(account)
+      const {design,doc}=active.current
+      if (!same(design,doc.design) && !pending.some(item =>
+        item.key===draftKey(account)+'.draft.'+journalId.current && same(item.design,design)
+      )) throw Error('Draft recovery is unavailable. Retry saving or export your design before leaving.')
       setHome(true); list([]); setMore(false)
       window.history.replaceState(null,'','/')
-      setDrafts(recovery(account))
+      setDrafts(pending)
       await page(account)
     })
   }
@@ -271,13 +279,7 @@ export function useProjects() {
     })
     list(all=>all.filter(p=>p.id!==item.id))
   })
-  const copy = (title:string)=>run(async()=>{
-    // A stale editor may always rescue its current work as a separate project.
-    if (!saveError) await flush()
-    const saved = await persist(account,{...active.current.design,title:title.trim()})
-    enter(saved)
-    journal()
-  })
+  const exportJSON = ()=>downloadDesign(active.current.design)
   const recover = (draft:Recovery)=>run(async()=>{
     const next = resolve({...draft.design,title:(draft.design.title.slice(0,148)+' (recovered)')})
     const stored = await persist(account,next)
@@ -310,7 +312,7 @@ export function useProjects() {
     if (home || await flush()) window.location.assign('/auth/login')
   })
   return {design,commit,open,browse,projects,account,doc,dirty,signIn,logout,busy,ready,error,report,
-    home,toHome,create,copy,rename,remove,more,drafts,recover,saving,saveError,flush,login,needsLogin,reauthenticate,
+    home,toHome,create,exportJSON,rename,remove,more,drafts,recover,saving,saveError,flush,login,needsLogin,reauthenticate,
     canUndo:!!history.length,canRedo:!!future.length,undo,redo}
 }
 export type Projects = ReturnType<typeof useProjects>

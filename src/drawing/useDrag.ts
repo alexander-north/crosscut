@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import type { Part, Point, ProjectionProps } from '../model'
+import type { Axis, Part, Point, ProjectionProps } from '../model'
 import { axes, dragged, type extent } from './geometry'
 import { contact, contactTargets } from './contact'
+import { axisDrag } from './axis'
 
 export type Props = ProjectionProps & {
   onPreview?: (id:string, position:Point | null) => void
@@ -16,10 +17,12 @@ interface Drag {
   position?:Point
   targets?:ReturnType<typeof contactTargets>
   blocked?:boolean
+  axis?:Axis
 }
 
-export function useDrag({parts, view, unit, print, thumbnail, magnetic, zoom, onSelect, onMove, onPreview}: Props) {
-  const enabled = !print && !thumbnail && view !== 'Three-quarter' && !!onMove
+export function useDrag({parts, hiddenParts, view, unit, print, thumbnail, magnetic, zoom, onSelect, onMove, onPreview}: Props) {
+  const interactive = !print && !thumbnail && !!onMove
+  const enabled = interactive && view !== 'Three-quarter'
   const current = useRef<Drag | null>(null)
   const [preview,setPreview] = useState<Drag | null>(null)
   const notify = useRef(onPreview)
@@ -40,24 +43,24 @@ export function useDrag({parts, view, unit, print, thumbnail, magnetic, zoom, on
     const cancel = (e:KeyboardEvent) => {
       if (e.key === 'Escape') finish(false)
     }
-    if (!enabled) return
+    if (!interactive) return
     window.addEventListener('keydown', cancel)
     return () => {
       window.removeEventListener('keydown', cancel)
       finish(false)
     }
-  },[view,unit,enabled,magnetic,zoom])
+  },[view,unit,interactive,magnetic,zoom])
 
-  function start(e:PointerEvent<SVGGElement>, part:Part, scale:number, frame:Drag['frame']) {
+  function start(e:PointerEvent<SVGGElement>, part:Part, scale:number, frame:Drag['frame'], axis?:Axis) {
     if (print || thumbnail || !e.isPrimary || e.button !== 0 || e.shiftKey) return
-    onSelect?.(part.id)
-    if (!enabled) return
+    if (!axis) onSelect?.(part.id)
+    if (!interactive || (!enabled && !axis)) return
     const svg = e.currentTarget.ownerSVGElement!
     svg.setPointerCapture(e.pointerId)
     current.current = {
-      pointer:e.pointerId, part, x:e.clientX, y:e.clientY,
+      pointer:e.pointerId, part, axis, x:e.clientX, y:e.clientY,
       scale:scale*(svg.getScreenCTM()?.a ?? 1), frame,
-      targets:magnetic ? contactTargets(part,parts) : undefined,
+      targets:magnetic ? contactTargets(part,parts,hiddenParts) : undefined,
     }
   }
 
@@ -66,7 +69,8 @@ export function useDrag({parts, view, unit, print, thumbnail, magnetic, zoom, on
     if (!d || d.pointer !== e.pointerId) return
     const dx = e.clientX-d.x, dy = e.clientY-d.y
     if (!d.position && Math.hypot(dx,dy) < 3) return
-    const desired = dragged(d.part,view,unit,dx/d.scale,dy/d.scale)
+    const desired = d.axis ? axisDrag(d.part,d.axis,unit,dx/d.scale,dy/d.scale) :
+      dragged(d.part,view,unit,dx/d.scale,dy/d.scale)
     const position = d.targets ? contact(d.part,desired,d.targets,unit) : desired
     if (!position) {
       if (d.blocked) return
@@ -87,7 +91,7 @@ export function useDrag({parts, view, unit, print, thumbnail, magnetic, zoom, on
     finish(e.type === 'pointerup')
   }
   return {
-    enabled, start, preview,
+    enabled, handles:interactive && view === 'Three-quarter', start, preview,
     events:{onPointerMove:move, onPointerUp:end, onPointerCancel:end, onLostPointerCapture:end},
   }
 }

@@ -29,13 +29,67 @@ export interface Design {
   unit: Unit
   parts: Part[]
 }
-export function size(p: Part): Point {
+export function baseSize(p: Part): Point {
   const s = { x: 0, y: 0, z: 0 }
   const [l, w, t] = p.orientation.split('') as Axis[]
   s[l] = p.length
   s[w] = p.width
   s[t] = p.thickness
   return s
+}
+
+// Columns of the rotation matrix. Left-multiplying each 45° turn keeps
+// the chosen axis in world space, independent of all earlier turns.
+type Basis = Record<Axis, Point>
+const plane: Record<Axis, [Axis, Axis]> = { x:['y','z'], y:['z','x'], z:['x','y'] }
+function rotationBasis(steps: RotationStep[]): Basis {
+  const basis = { x:{x:1,y:0,z:0}, y:{x:0,y:1,z:0}, z:{x:0,y:0,z:1} }
+  const vectors = Object.values(basis)
+  for (const step of steps) {
+    const [u,v] = plane[step.slice(-1) as Axis]
+    const sign = step.startsWith('-') ? -1 : 1
+    for (const vector of vectors) {
+      const a = vector[u], b = vector[v]
+      vector[u] = (a-sign*b)*Math.SQRT1_2
+      vector[v] = (b+sign*a)*Math.SQRT1_2
+    }
+  }
+  // Prevent phantom slivers or drift after quarter turns and inverse pairs.
+  for (const vector of vectors) {
+    for (const a of ['x','y','z'] as const) {
+      if (Math.abs(vector[a]) < 1e-12) vector[a] = 0
+      else if (Math.abs(1-Math.abs(vector[a])) < 1e-12) vector[a] = Math.sign(vector[a])
+    }
+  }
+  return basis
+}
+
+function envelope(base: Point, basis: Basis): Point {
+  const span = (a: Axis) => Math.abs(basis.x[a])*base.x +
+    Math.abs(basis.y[a])*base.y + Math.abs(basis.z[a])*base.z
+  return { x:span('x'), y:span('y'), z:span('z') }
+}
+
+export function size(p: Part): Point {
+  const base = baseSize(p)
+  return p.rotation?.length ? envelope(base, rotationBasis(p.rotation)) : base
+}
+
+// Part positions always denote the world envelope minimum. A local point
+// is measured from the minimum of the unrotated, oriented box.
+export function partFrame(p: Part) {
+  const base = baseSize(p)
+  const basis = rotationBasis(p.rotation ?? [])
+  const size = envelope(base, basis)
+  const center = { x:p.x+size.x/2, y:p.y+size.y/2, z:p.z+size.z/2 }
+  function transform(local: Point): Point {
+    const coordinate = (a: Axis) => p[a] +
+      basis.x[a]*(basis.x[a] < 0 ? local.x-base.x : local.x) +
+      basis.y[a]*(basis.y[a] < 0 ? local.y-base.y : local.y) +
+      basis.z[a]*(basis.z[a] < 0 ? local.z-base.z : local.z)
+    return { x:coordinate('x'), y:coordinate('y'), z:coordinate('z') }
+  }
+  return { base, basis, size, center, transform }
 }
 export const views: View[] = ['Three-quarter', 'Top', 'Underside', 'Side', 'Front', 'Back']
 export interface ProjectionProps {

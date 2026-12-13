@@ -104,16 +104,25 @@ i {
   background: var(--line);
   flex: none;
 }
-.project {
-  position: relative;
-  min-width: 0;
+.home-rule {
+  width: 24px;
+  height: 1px;
+  background: #abbaba;
 }
-.project > button {
-  font-weight: 590;
-  font-size: 15px;
-  letter-spacing: -0.3px;
-  max-width: 28vw;
-  overflow: hidden;
+.home-link {
+  color: var(--teal);
+  font-weight: 570;
+  text-decoration: none;
+  padding: 7px 0;
+}
+.home-link:hover {
+  text-decoration: underline;
+}
+.project {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 3px;
 }
 .menu {
   position: absolute;
@@ -447,10 +456,7 @@ textarea {
   header i {
     display: none;
   }
-  .project > button {
-    font-size: 13px;
-    max-width: 42vw;
-  }
+
   .bar > span {
     font-size: 12px;
   }
@@ -471,7 +477,7 @@ textarea {
     max-height: 195px;
   }
 }
-.project > button span,
+.project > span,
 .user {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -890,16 +896,24 @@ button.double-outline:disabled {
 .editor-bar .project-info {
   gap: 8px;
 }
-.editor-bar .project > button {
+.editor-bar .project {
   font-size: 15px;
   font-weight: 620;
+  letter-spacing: -0.3px;
   max-width: min(32cqw, 375px, 100%);
-  color: inherit;
-  padding-inline: 6px;
+  padding-left: 6px;
 }
-.editor-bar .project .menu button {
-  color: inherit;
-  font-size: 13px;
+.project input {
+  font: inherit;
+  width: 260px;
+  min-width: 0;
+  padding: 2px 0;
+  border: none;
+  border-radius: 3px;
+}
+.editor-bar .project > button {
+  padding: 4px;
+  color: var(--dim);
 }
 .editor-bar .project-info .saved {
   white-space: nowrap;
@@ -937,8 +951,7 @@ button.double-outline:disabled {
   .editor-bar .project-info {
     display: block;
   }
-  .editor-bar .project > button {
-    padding-block: 0;
+  .editor-bar .project {
     max-width: 100%;
     font-size: 14px;
   }
@@ -1012,4 +1025,89 @@ button.double-outline:disabled {
 }
 .relation label.field {
   overflow-wrap: anywhere;
+}
+.rotation-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 11px 0 6px;
+}
+.inspector .rotation-title h3 {
+  margin: 0;
+}
+.rotation-title span {
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-inline: 8px;
+}
+.rotation-title button {
+  padding: 3px;
+  font-size: 11.5px;
+  color: var(--teal);
+}
+.axis-label {
+  font-size: 10.5px;
+  color: var(--dim);
+  white-space: nowrap;
+  margin-bottom: 5px;
+}
+.axis-label b {
+  font-size: 11px;
+  margin-right: 2px;
+  color: #a04739;
+}
+.turns > div:nth-child(2) b {
+  color: #08766b;
+}
+.turns > div:last-child b {
+  color: #355f9b;
+}
+.turn-pair {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.turn-pair button {
+  flex: 1;
+  padding: 7px 0;
+  font-size: 11.5px;
+}
+.turn-pair button:hover {
+  background: var(--sea);
+  color: var(--teal);
+}
+.turn-pair button + button {
+  border-left: 1px solid var(--line);
+  border-radius: 0 5px 5px 0;
+}
+@media (max-width: 480px) {
+  .home-rule {
+    width: 12px;
+  }
+  .app > header .user {
+    display: none;
+  }
+  .app > header .site {
+    font-size: 10px;
+  }
+}
+@media (max-width: 370px) {
+  .app > header {
+    padding-inline: 7px;
+    gap: 3px;
+    height: auto;
+  }
+  .app > header button {
+    padding-inline: 4px;
+  }
+  .app > header .double-outline svg,
+  .app > header .site svg {
+    display: none;
+  }
+  .app > header .site {
+    max-width: 42px;
+  }
 }
