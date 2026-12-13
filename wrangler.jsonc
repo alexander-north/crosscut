@@ -1,0 +1,10 @@
+{
+  "name":"crosscut",
+  "main":"worker.ts",
+  "compatibility_date":"2026-11-01",
+  "workers_dev":true,
+  "preview_urls":false,"routes":[{"pattern":"crosscut.northstarsoftware.com","custom_domain":true}],
+  "assets":{"directory":"./dist","not_found_handling":"single-page-application","run_worker_first":["/api/*","/auth/*"]},
+  "d1_databases":[{"binding":"DB","database_name":"crosscut","database_id":"local-only"}]
+}
+
