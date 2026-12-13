@@ -1,27 +1,11 @@
 import { Vector3 } from 'three'
 import { partFrame, type Axis, type Part, type Point, type Unit, type View } from '../model'
 import { snap } from '../units'
+import { hardwareGeometry } from '../hardware/geometry'
+import { camera, type XY } from './camera'
+export { camera, type XY } from './camera'
 
 export const axes: Axis[] = ['x', 'y', 'z']
-
-// Direction from object to viewer, with front at +Z. Up is +Y except
-// when looking straight down or up, when X must still point right.
-const eyes: Record<View, [number, number, number]> = {
-  'Three-quarter': [0.74, 0.59, 1],
-  Top: [0, 1, 0], Underside: [0, -1, 0], Side: [1, 0, 0],
-  Front: [0, 0, 1], Back: [0, 0, -1],
-}
-
-export function camera(view: View) {
-  const eye = new Vector3(...eyes[view]).normalize()
-  const right = Math.abs(eye.y) === 1 ? new Vector3(1, 0, 0)
-    : new Vector3().crossVectors(new Vector3(0, 1, 0), eye).normalize()
-  const down = new Vector3().crossVectors(right, eye)
-  const project = (p: Point) => ({ x: right.dot(p), y: down.dot(p) })
-  return { eye, right, down, project }
-}
-
-export type XY = { x: number; y: number }
 
 export function snapCoordinate(value: number, unit: Unit) {
   return snap(value,unit) || 0
@@ -66,7 +50,7 @@ export function boxes(parts: Part[], view: View) {
       const points = [0,bits[u],bits[u]+bits[v],bits[v]].map(i => projected[start+i])
       return [{ axis, points }]
     })
-    return { part, max, center, corners, basis, base, faces, ...bounds(projected) }
+    return { part, view, max, center, corners, basis, base, faces, ...bounds(projected) }
   })
 
   // For disjoint solids sharing a sight line, a separating plane orders
@@ -133,22 +117,38 @@ export function extent(objects: Projected[]) {
   return bounds(objects.flatMap(b => [{ x:b.left, y:b.top }, { x:b.right, y:b.bottom }]))
 }
 
-// A point lies in a projected face iff the signed distances to each
-// consecutive oriented edge all have the same sign.
+// Even-odd coverage handles both convex board faces and the open
+// profiles of brackets and clamps, regardless of how they are tilted.
 function covers(face: XY[], point: XY) {
-  const cross = face.map((p,i) => {
-    const q = face[(i+1)%4]
-    return (point.x-p.x)*(q.y-p.y) - (point.y-p.y)*(q.x-p.x)
-  })
-  return cross.every(n => n >= 0) || cross.every(n => n <= 0)
+  let inside = false
+  for (let i=0, j=face.length-1; i<face.length; j=i++) {
+    const a = face[i], b = face[j]
+    // A shared outline also hides the coincident reference line beneath it.
+    if (point.x >= Math.min(a.x,b.x) && point.x <= Math.max(a.x,b.x) &&
+        point.y >= Math.min(a.y,b.y) && point.y <= Math.max(a.y,b.y) &&
+        Math.abs((point.x-a.x)*(b.y-a.y)-(point.y-a.y)*(b.x-a.x)) < 1e-10) return true
+    if ((a.y > point.y) !== (b.y > point.y) &&
+        point.x < (b.x-a.x)*(point.y-a.y)/(b.y-a.y)+a.x) inside = !inside
+  }
+  return inside
 }
 
 // Pick a leader endpoint on a visible face rather than labelling the
 // center of an object that may be hidden behind a different board.
 export function anchors(items: Projected[], limit = Infinity) {
-  const visible = items.map((item, index) => {
-    const above = items.slice(index+1).filter(b => b.part.kind !== 'reference')
+  // Build silhouettes for print only. Fine thread and engraving marks
+  // are unnecessary for locating the solid under a leader endpoint.
+  const solids = items.map(item => ({
+    ...item, surfaces: item.part.kind === 'hardware'
+      ? hardwareGeometry(item.part,item.view,0).filter(s=>!s.detail)
+      : item.faces,
+  }))
+  const visible = solids.map((item, index) => {
+    const above = solids.slice(index+1).filter(b => b.part.kind !== 'reference' &&
+      b.right >= item.left && b.left <= item.right && b.bottom >= item.top && b.top <= item.bottom)
     const targets: XY[] = []
+    const occluded = (point: XY) => above.some(b => point.x >= b.left && point.x <= b.right &&
+      point.y >= b.top && point.y <= b.bottom && b.surfaces.some(f => covers(f.points,point)))
     for (const {points: [p,q,,s]} of item.faces) {
       const across = Math.abs(q.x-p.x) > Math.abs(s.x-p.x)
       const fractions = Array.from({length: 19}, (_,i) => (i+1)/20)
@@ -159,10 +159,14 @@ export function anchors(items: Projected[], limit = Infinity) {
           x:p.x + (q.x-p.x)*u + (s.x-p.x)*v,
           y:p.y + (q.y-p.y)*u + (s.y-p.y)*v,
         }
-        if (!above.some(b => point.x >= b.left && point.x <= b.right &&
-          point.y >= b.top && point.y <= b.bottom && b.faces.some(f => covers(f.points,point)))) {
-          targets.push(point)
-        }
+        if (item.part.kind === 'hardware' && !item.surfaces.some(f => covers(f.points,point))) continue
+        if (!occluded(point)) targets.push(point)
+      }
+    }
+    // A very thin angled bracket may fall entirely between samples.
+    if (!targets.length && item.part.kind === 'hardware') {
+      for (const surface of item.surfaces) for (const point of surface.points) {
+        if (!occluded(point)) targets.push(point)
       }
     }
     const {left,right} = bounds(targets)
