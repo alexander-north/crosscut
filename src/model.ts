@@ -4,7 +4,11 @@ export type View = 'Three-quarter' | 'Top' | 'Underside' | 'Side' | 'Front' | 'B
 export type Axis = 'x'|'y'|'z'
 export type Point = Record<Axis,number>
 export type Anchor = { target:string; from:0|0.5|1; to:0|0.5|1; offset:number }
+export const hardwareTypes = ['screw','nail','c-clamp','l-bracket','c-bracket','strap'] as const
+export type HardwareType = typeof hardwareTypes[number]
 export type Part = Point & {
+  hardware?:HardwareType
+  gauge?:number
   anchors?:Partial<Record<Axis,Anchor>>
   id:string
   name:string
@@ -34,6 +38,9 @@ export interface ProjectionProps {
   onSelect?:(id:string)=>void
   onMove?:(id:string,position:Point)=>void
   print?:boolean
+  zoom?:number
+  magnetic?:boolean
+  thumbnail?:boolean
 }
 export interface PaperProps {
   design:Design
