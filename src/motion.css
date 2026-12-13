@@ -2,7 +2,8 @@
    No transition: all. In particular, never tween a drawing's pointer coordinates. */
 :root {
   --ease: cubic-bezier(0.35, 0, 0.18, 1);
-  --layout-time: 460ms;
+  --layout-ms: 460;
+  --layout-time: calc(var(--layout-ms) * 1ms);
   --enter-time: 240ms;
   --control-time: 165ms;
 }

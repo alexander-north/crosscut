@@ -41,7 +41,7 @@ export class MotionLayout extends Component<Props, object, Snapshot | null> {
     const root = this.root.current!
     const styles = getComputedStyle(root)
     const timing = {
-      duration: parseFloat(styles.getPropertyValue('--layout-time')),
+      duration: Number(styles.getPropertyValue('--layout-ms')),
       easing: styles.getPropertyValue('--ease').trim(),
     }
     // Batch layout reads. Supersede an unfinished transition at its current
