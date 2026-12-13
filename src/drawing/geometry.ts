@@ -22,16 +22,18 @@ export function camera(view: View) {
 
 export type XY = { x: number; y: number }
 
-// Deltas are relative. A board at an off-grid position must not jump to
-// the nearest grid line, and its hidden coordinate must remain untouched.
+// Snap absolute coordinates only where the pointer has moved. Preserve
+// off-grid values on the hidden axis and during a single-axis drag.
 export function dragged(origin: Point, view: View, unit: Unit, dx: number, dy: number): Point {
   const {right, down} = camera(view)
   const ticks = unit === 'in' ? 16 : 25.4
   const position = { x:origin.x, y:origin.y, z:origin.z }
   if (view !== 'Three-quarter') for (const a of axes) {
     const delta = right[a]*dx + down[a]*dy
-    const steps = Math.sign(delta)*Math.round(Math.abs(delta)*ticks)
-    if (steps) position[a] += steps/ticks
+    if (delta !== 0) {
+      const value = origin[a]+delta
+      position[a] = Math.sign(value)*Math.round(Math.abs(value)*ticks)/ticks || 0
+    }
   }
   return position
 }

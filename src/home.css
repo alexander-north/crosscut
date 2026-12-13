@@ -1,0 +1,38 @@
+.project-home header{padding-inline:clamp(16px,5vw,70px)}
+.project-home .brand{font-size:21px;gap:10px}
+.project-home main{display:block;max-width:1152px;margin:0 auto;padding:clamp(36px,7vh,86px) clamp(18px,4vw,52px) 90px}
+.gallery-heading,.recovery,.save-failure{display:flex;align-items:center;gap:10px}
+.gallery-heading{margin-bottom:26px}
+.gallery-heading h1{font-weight:650;letter-spacing:-1.1px;font-size:29px;margin:0 0 6px}
+.gallery-heading button{padding:10px;color:var(--dim)}
+.gallery-heading button.primary{padding-inline:15px;color:white}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:22px}
+.gallery article{position:relative;min-width:0}
+button.project-card{padding:0;border-radius:10px;width:100%;display:block;overflow:hidden;text-align:left;border:1px solid var(--line);transition:border-color .15s,box-shadow .15s}
+button.project-card:hover{background:white;border-color:#9cb8b4;box-shadow:0 4px 16px #1227230b}
+.project-thumb{display:grid;place-items:center;height:180px;pointer-events:none;color:#90a4a3;background:radial-gradient(circle,#dce5e4 .8px,transparent 1px) center/15px 15px,#fbfcfc}
+.project-thumb svg:not(.lucide){min-height:0;max-height:100%}
+.card-caption{padding:15px 50px 16px 17px;display:grid;gap:5px;border-top:1px solid var(--line)}
+.card-caption b{font-size:15px;letter-spacing:-.25px;font-weight:620;overflow:hidden;text-overflow:ellipsis}
+button.example{border-style:dashed;border-color:#b4c8c5}
+.example small,.example>.lucide{color:var(--teal)}
+.example>.lucide,.card-menu{position:absolute;bottom:20px;right:10px;padding:8px;color:var(--dim)}
+.example>.lucide{bottom:28px;right:18px;padding:0;color:var(--teal)}
+.gallery .menu{top:auto;bottom:55px;right:10px}
+.more-projects{display:flex;margin:24px auto}
+.recovery,.save-failure{padding:10px 16px;background:#fff5df;color:#654708;overflow-wrap:anywhere}
+.recovery{margin:0 0 16px;border-radius:7px;flex-wrap:wrap}
+.save-failure{justify-content:center}
+.recovery button,.save-failure button{font-weight:600;background:#ffffffb3}
+.dialog-actions{margin-top:20px;justify-content:end}
+button.danger{color:#a13029}
+button.primary.danger{background:#a13029;color:white}
+button.primary.danger:hover{background:#7f241f}
+.dialog p{overflow-wrap:anywhere}
+@media(max-width:540px){
+ .gallery-heading{gap:2px;align-items:start}
+ .gallery-heading h1{font-size:24px}
+ .gallery-heading button.primary{padding-inline:9px}
+ .gallery-heading small{display:block;max-width:155px;line-height:1.5}
+ .save-failure{flex-wrap:wrap}
+}

@@ -74,7 +74,7 @@
   border-top: 1px solid;
   font-size: 12px;
 }
-.cc-key span + span::before {
+.cc-key .cc-ref::before {
   content: '';
   display: inline-block;
   vertical-align: middle;
@@ -147,6 +147,16 @@
 .cc-schedule th:last-child { width: 6%; }
 .cc-schedule :is(th,td):nth-child(-n+3) { text-align: left; }
 .cc-schedule td:is(:nth-child(2),:nth-child(3)) { font-family: 'Inter Variable', sans-serif; }
+.cc-hardware th:nth-child(2) { width: 19%; }
+.cc-hardware th:nth-child(3) { width: 14%; }
+.cc-hardware :is(th, td):nth-child(4) { text-align: left; }
+.cc-hardware td span {
+  display: inline-block;
+  margin-right: 12px;
+  font: 12px/17px 'Inter Variable', sans-serif;
+  color: var(--muted);
+}
+.cc-hardware td b { font: 13px/17px var(--mono); color: var(--ink); }
 
 @page { size: landscape; margin: 10mm; }
 @media print {

@@ -1,9 +1,10 @@
+import {validateHardware} from '../src/hardware/presets'
 import { Hono, type Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { bodyLimit } from 'hono/body-limit'
 import * as oauth from 'oauth4webapi'
 import { z } from 'zod'
-import { size, type Design } from '../src/model'
+import { hardwareTypes, size, type Design } from '../src/model'
 
 type Bindings = {
   DB: D1Database
@@ -168,6 +169,10 @@ app.get('/api/session', async c => c.json({ user: await currentUser(c), signIn: 
 app.use('/api/projects/*', async (c, next) => {
   const user = await currentUser(c)
   if (!user) return c.json({ error: 'Sign in to access your projects.' }, 401)
+  // A different tab may have signed in to a different account since this
+  // editor loaded. Never copy a draft into that account on a background save.
+  const expected = c.req.header('X-Crosscut-Owner')
+  if (expected && expected !== user.id) return c.json({ error: 'Your account changed. Sign back in to continue.' }, 403)
   c.set('user', user)
   await next()
 })
@@ -184,10 +189,11 @@ const anchor = z.strictObject({ target: partId, from: alignment, to: alignment, 
 const part = z.strictObject({
   id: partId, name, material: z.string().max(160), kind: z.enum(['board', 'hardware', 'reference']),
   length: dimension, width: dimension, thickness: dimension,
+  hardware: z.enum(hardwareTypes).optional(), gauge: dimension.optional(),
   orientation: z.enum(['xyz', 'xzy', 'yxz', 'yzx', 'zxy', 'zyx']),
   x: coordinate, y: coordinate, z: coordinate,
   anchors: z.strictObject({ x: anchor, y: anchor, z: anchor }).optional(),
-})
+}).refine(validateHardware)
 
 function validPlacement(parts: z.infer<typeof part>[]) {
   const byId = new Map(parts.map(p => [p.id, p]))
@@ -220,6 +226,19 @@ const createRequest = z.strictObject({ design: designSchema })
 const updateRequest = createRequest.extend({ revision: z.number().int().positive() })
 
 app.get('/api/projects', async c => {
+  if (c.req.query('drawings') === '1') {
+    const offset = z.coerce.number().int().nonnegative().safeParse(c.req.query('offset') ?? 0)
+    if (!offset.success) return c.json({ error: 'Invalid offset.' }, 400)
+    // Bound thumbnail responses to a page of current designs, never old revisions.
+    const { results } = await c.env.DB.prepare(`
+      SELECT id, title, MAX(revision) AS revision, updated_at AS updatedAt, document
+      FROM revisions WHERE owner_id = ? GROUP BY id ORDER BY updated_at DESC, id
+      LIMIT 13 OFFSET ?
+    `).bind(c.get('user').id, offset.data).all<{ id: string; title: string; revision: number; updatedAt: string; document: string }>()
+    return c.json({ projects: results.slice(0, 12).map(({ document, ...info }) => ({
+      ...info, design: JSON.parse(document),
+    })), more: results.length > 12 })
+  }
   // SQLite's sole MAX aggregate picks all ungrouped columns from the same
   // row. The primary key guarantees there is exactly one latest revision.
   const { results } = await c.env.DB.prepare(`
@@ -283,4 +302,19 @@ app.put('/api/projects/:id', async c => {
     return c.json({ error: 'This project changed in another tab. Save a copy or reopen the latest revision.' }, 409)
   }
   return c.json({ id, title: design.title, revision: revision + 1, updatedAt, design })
+})
+app.delete('/api/projects/:id', async c => {
+  const parsed = z.strictObject({ revision: z.number().int().positive() }).safeParse(await jsonBody(c))
+  if (!parsed.success) return c.json({ error: 'Select a project revision to delete.' }, 400)
+  const owner = c.get('user').id
+  const id = c.req.param('id')
+  // The confirmation is valid only while the displayed version is current.
+  const result = await c.env.DB.prepare(`
+    DELETE FROM revisions WHERE owner_id = ? AND id = ? AND
+      (SELECT MAX(revision) FROM revisions WHERE owner_id = ? AND id = ?) = ?
+  `).bind(owner, id, owner, id, parsed.data.revision).run()
+  if (result.meta.changes) return c.json({ ok: true })
+  if (!await c.env.DB.prepare('SELECT 1 FROM revisions WHERE owner_id = ? AND id = ? LIMIT 1')
+    .bind(owner, id).first()) return c.json(missing, 404)
+  return c.json({ error: 'This project changed. Refresh your projects before deleting it.' }, 409)
 })

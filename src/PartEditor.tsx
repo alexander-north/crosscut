@@ -1,151 +1,521 @@
-import {useState, useEffect} from 'react'
-import {Copy,Link2,Trash2,ChevronDown,PencilLine} from 'lucide-react'
-import type {Part,Unit,Design,Axis,Anchor} from './model'
-import {axes,move,resolve} from './design'
-import {format,measure,parseLength} from './units'
-import {orientations,edges,kinds,nextId,newBoard,change,without,readRows,instruction,affected} from './parts'
-import {Modal} from './ProjectBar'
+import { HardwarePicker, hardwareFields, hardwareName, hardwarePreset, normalizeHardware } from './hardware'
+import { useState, useEffect } from 'react'
+import { Copy, Link2, Trash2, PencilLine } from 'lucide-react'
+import type { Part, Unit, Design, Axis, Anchor } from './model'
+import { axes, move, resolve } from './design'
+import { format, measure, parseEdit, approximate, snap, ticks } from './units'
+import {
+  orientations,
+  edges,
+  kinds,
+  nextId,
+  newBoard,
+  change,
+  without,
+  readRows,
+  instruction,
+  affected,
+} from './parts'
+import { Modal } from './ProjectBar'
 
-type Editor={design:Design;part?:Part;apply:(next:Design,id?:string,preview?:boolean)=>void;report:(message:string)=>void}
-type Input='create'|'duplicate'|'edit'|'paste'|'move'|'remove'|'links'|''
-function Field({value,label,onChange,unit}:{value:number;label:string;unit:Unit;onChange:(n:number)=>void}){
- const shown=measure(value,unit)
- const [input,set]=useState(shown)
- useEffect(()=>set(shown),[shown])
- return <label className="field">{label}<span><input aria-label={label} title={shown+' '+unit} value={input} onFocus={e=>e.target.select()} onChange={e=>set(e.target.value)}
- onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();if(e.key==='Escape'){e.currentTarget.value=shown;e.currentTarget.blur()}}}
- onBlur={e=>{const raw=e.target.value;set(shown);if(raw!==shown)onChange(parseLength(raw,unit))}}/><small>{unit}</small></span></label>
+type Editor = {
+  design: Design
+  part?: Part
+  apply: (next: Design, id?: string, preview?: boolean) => void
+  report: (message: string) => void
 }
-const dims=['length','width','thickness'] as const
-function caption(p:Part,key:typeof dims[number]){
- if(key==='width'&&p.orientation[1]==='z')return 'Depth'
- return key[0].toUpperCase()+key.slice(1)
+type Input = 'create' | 'duplicate' | 'edit' | 'paste' | 'move' | 'remove' | 'links' | ''
+function Field({
+  value,
+  label,
+  onChange,
+  unit,
+}: {
+  value: number
+  label: string
+  unit: Unit
+  onChange: (n: number) => void
+}) {
+  const shown = measure(value, unit)
+  const [input, set] = useState(shown)
+  useEffect(() => set(shown), [shown])
+  return (
+    <label className="field">
+      {label}
+      <span>
+        <input
+          aria-label={label}
+          title={
+            format(value, unit) +
+            (approximate(value, unit) ? ' · Rounded display. The model retains the original size.' : '')
+          }
+          value={input}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => set(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+              e.preventDefault()
+              const n = parseEdit(input, unit)
+              if (Number.isFinite(n)) set(measure(n + (e.key === 'ArrowUp' ? 1 : -1) / ticks(unit), unit))
+            }
+            if (e.key === 'Enter') e.currentTarget.blur()
+            if (e.key === 'Escape') {
+              e.currentTarget.value = shown
+              e.currentTarget.blur()
+            }
+          }}
+          onBlur={(e) => {
+            const raw = e.target.value
+            set(shown)
+            if (raw !== shown) onChange(parseEdit(raw, unit))
+          }}
+        />
+        <small>
+          {approximate(value, unit) && input === shown ? '≈ ' : ''}
+          {unit}
+        </small>
+      </span>
+    </label>
+  )
 }
-function selectOptions(values:Record<string,string>){
- return Object.entries(values).map(([v,name])=><option key={v} value={v}>{name}</option>)
+const dims = ['length', 'width', 'thickness'] as const
+function caption(p: Part, key: (typeof dims)[number]) {
+  if (key === 'width' && p.orientation[1] === 'z') return 'Depth'
+  return key[0].toUpperCase() + key.slice(1)
 }
-function Details({design,initial,edit,close,apply,report}:Editor & {initial:Part;edit:boolean;close:()=>void}){
- const [part,set]=useState(initial)
- const unit=design.unit
- const fields=[...dims,...axes]
- return <Modal title={(edit?'Edit ':'Add ')+part.id} close={close}>
- <form className="entry" onSubmit={e=>{
-   e.preventDefault()
-   const form=new FormData(e.currentTarget)
-   const updated={...part,name:part.name.trim(),material:part.material.trim()}
-   if(!updated.name)return report('Enter a part name.')
-   const pos:Partial<Record<Axis,number>>={}
-   for(const k of fields){
-    const val=String(form.get(k))
-    if(val===measure(initial[k],unit))continue
-    const n=parseLength(val,unit)
-    if(k==='x'||k==='y'||k==='z')pos[k]=n
-    else updated[k]=n
-   }
-   try{
-    const p=move(updated,pos)
-    const next=edit?change(design,p):resolve({...design,parts:[...design.parts,p]})
-    apply(next,p.id);close()
-   }catch(e){report((e as Error).message)}
- }}>
- <label>Name<input className="control" autoFocus required maxLength={160} onFocus={e=>e.target.select()} value={part.name} onChange={e=>set({...part,name:e.target.value})}/></label>
- <div className="pair"><label>Type<select className="control" value={part.kind} onChange={e=>{const kind=e.target.value as Part['kind'];set({...part,kind,id:edit?part.id:nextId(design.parts,kind)})}}>{selectOptions(kinds)}</select></label>
- <label>Material<input className="control" maxLength={160} value={part.material} onChange={e=>set({...part,material:e.target.value})}/></label></div>
- <label>Orientation<select className="control" value={part.orientation} onChange={e=>set({...part,orientation:e.target.value as Part['orientation']})}>{selectOptions(orientations)}</select></label>
- {[dims,axes].map(group=><div key={group[0]} className="fields">{group.map(k=><label className="field" key={k}>
- {k==='x'||k==='y'||k==='z'?k.toUpperCase():caption(part,k)}<span><input required name={k} defaultValue={measure(initial[k],unit)}/><small>{unit}</small></span></label>)}</div>)}
- <small>Position uses the left, bottom and rear corner. Positive X goes right, Y up and Z toward the front.</small>
- <button className="primary">{edit?'Update part':'Add to design'}</button>
- </form></Modal>
+function measurements(part: Part) {
+  return part.kind === 'hardware'
+    ? hardwareFields(part)
+    : dims.map((key) => ({ key, label: caption(part, key), value: part[key] }))
 }
-function Attachments({design,part,close,apply,report}:Editor & {part:Part;close:()=>void}){
- const [links,set]=useState({...part.anchors})
- const unit=design.unit
- function edit(axis:Axis,a?:Anchor){set({...links,[axis]:a})}
- return <Modal title={'Attach '+part.id} close={close}>
- <p>Align one edge or centre with another part. Offsets follow the positive axis direction. Choose Free to keep the current position.</p>
- <form className="entry" onSubmit={e=>{
-  e.preventDefault()
-  const data=new FormData(e.currentTarget)
-  const anchors={...links}
-  for(const a of axes){
-   const link=anchors[a],raw=String(data.get(a))
-   if(link&&raw!==measure(link.offset,unit))anchors[a]={...link,offset:parseLength(raw,unit)}
+function snappedPreset(p: Part, unit: Unit) {
+  const result = { ...p }
+  for (const field of hardwareFields(p)) result[field.key] = snap(field.value, unit)
+  return normalizeHardware(result)
+}
+function selectOptions(values: Record<string, string>) {
+  return Object.entries(values).map(([v, name]) => (
+    <option key={v} value={v}>
+      {name}
+    </option>
+  ))
+}
+function Details({
+  design,
+  initial,
+  edit,
+  close,
+  apply,
+  report,
+}: Editor & { initial: Part; edit: boolean; close: () => void }) {
+  const [part, set] = useState(initial)
+  const unit = design.unit
+  const fields = measurements(part)
+  const positions = axes.map((key) => ({ key, label: key.toUpperCase(), value: part[key] }))
+  function selectKind(kind: Part['kind']) {
+    const id = edit ? part.id : nextId(design.parts, kind)
+    if (kind === 'hardware') {
+      set(snappedPreset(hardwarePreset({ ...part, id }, 'screw'), unit))
+    } else if (part.kind === 'hardware') {
+      const defaults = initial.kind === 'hardware' ? newBoard(design.parts, undefined, unit) : initial
+      set({ ...defaults, id, kind, x: part.x, y: part.y, z: part.z, anchors: part.anchors })
+    } else set({ ...part, kind, id })
   }
-  try{apply(change(design,{...part,anchors}),part.id,true);close()}catch(err){report((err as Error).message)}
- }}>
- {axes.map(axis=>{
-  const link=links[axis]
-  return <div className="relation" key={axis}>
-   <label className="row"><b>{axis.toUpperCase()}</b><select aria-label={axis+' target'} className="control" value={link?.target??''} onChange={e=>edit(axis,e.target.value?{target:e.target.value,from:0,to:0,offset:0}:undefined)}>
-   <option value="">Free · {format(part[axis],unit)}</option>{design.parts.filter(p=>p.id!==part.id).map(p=><option key={p.id} value={p.id}>{p.id} · {p.name}</option>)}</select></label>
-   {link&&<div className="fields" key={link.target}>
-    {(['from','to'] as const).map(k=><label className="field" key={k}>{k==='from'?part.id:link.target}
-    <select className="control" aria-label={axis+' '+k} value={link[k]} onChange={e=>edit(axis,{...link,[k]:Number(e.target.value)})}>
-    {edges[axis].map((edge,j)=><option key={edge} value={j/2}>{edge}</option>)}</select></label>)}
-    <label className="field">Offset<span><input name={axis} aria-label={axis+' offset'} defaultValue={measure(link.offset,unit)}/><small>{unit}</small></span></label>
-   </div>}
-  </div>
- })}
- <button className="primary">Preview placement</button>
- </form></Modal>
+  return (
+    <Modal title={(edit ? 'Edit ' : 'Add ') + part.id} close={close}>
+      <form
+        className="entry"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          const updated = { ...part, name: part.name.trim(), material: part.material.trim() }
+          if (!updated.name) return report('Enter a part name.')
+          const pos: Partial<Record<Axis, number>> = {}
+          for (const { key: k, value } of [...fields, ...positions]) {
+            const val = String(form.get(k))
+            if (val === measure(value, unit)) continue
+            const n = parseEdit(val, unit)
+            if (k === 'x' || k === 'y' || k === 'z') pos[k] = n
+            else updated[k] = n
+          }
+          try {
+            const p = move(normalizeHardware(updated), pos)
+            const next = edit ? change(design, p) : resolve({ ...design, parts: [...design.parts, p] })
+            apply(next, p.id)
+            close()
+          } catch (e) {
+            report((e as Error).message)
+          }
+        }}
+      >
+        <label>
+          Name
+          <input
+            className="control"
+            autoFocus
+            required
+            maxLength={160}
+            onFocus={(e) => e.target.select()}
+            value={part.name}
+            onChange={(e) => set({ ...part, name: e.target.value })}
+          />
+        </label>
+        <div className="pair">
+          <label>
+            Type
+            <select
+              className="control"
+              value={part.kind}
+              onChange={(e) => selectKind(e.target.value as Part['kind'])}
+            >
+              {selectOptions(kinds)}
+            </select>
+          </label>
+          <label>
+            Material
+            <input
+              className="control"
+              maxLength={160}
+              value={part.material}
+              onChange={(e) => set({ ...part, material: e.target.value })}
+            />
+          </label>
+        </div>
+        {part.kind === 'hardware' && (
+          <HardwarePicker part={part} onChange={(p) => set(snappedPreset(p, unit))} />
+        )}
+        <label>
+          Orientation
+          <select
+            className="control"
+            value={part.orientation}
+            onChange={(e) => set({ ...part, orientation: e.target.value as Part['orientation'] })}
+          >
+            {selectOptions(orientations)}
+          </select>
+        </label>
+        {[fields, positions].map((group, i) => (
+          <div
+            key={i === 0 ? (part.hardware ?? part.kind) : 'pos'}
+            className={'fields' + (group.length === 4 ? ' four' : '')}
+          >
+            {group.map(({ key, label, value }) => (
+              <label className="field" key={key}>
+                {label}
+                <span>
+                  <input required name={key} aria-label={label} defaultValue={measure(value, unit)} />
+                  <small>
+                    {approximate(value, unit) ? '≈ ' : ''}
+                    {unit}
+                  </small>
+                </span>
+              </label>
+            ))}
+          </div>
+        ))}
+        <small>
+          Position uses the left, bottom and rear corner. Positive X goes right, Y up and Z toward the front.
+        </small>
+        <button className="primary">{edit ? 'Update part' : 'Add to design'}</button>
+      </form>
+    </Modal>
+  )
 }
-function ImportParts({design,apply,report,close,command}:Editor & {close:()=>void;command:boolean}){
- const [text,set]=useState(''),[matches,ask]=useState<Part[]>([])
- function review(id?:string){
-  try{
-   if(!command){
-    const next=readRows(text,design)
-    apply(next,next.parts[design.parts.length].id,true)
-   }else{
-    const cmd=instruction(text,design)
-    if(!id&&cmd.matches.length>1)return ask(cmd.matches)
-    const p=cmd.matches.find(p=>p.id===id)??cmd.matches[0]
-    apply(cmd.apply(p),p.id,true)
-   }
-   close()
-  }catch(e){report((e as Error).message)}
- }
- return <Modal title={command?'Move a part':'Paste parts'} close={close}>
- <p>{command?'Move by ID or name. Use up, down, left, right, forward or back.':'Paste comma- or tab-separated rows in this order. Material and quantity are optional.'}</p>
- {!command&&<p><b>Name, Length, Width, Thickness, Material, Quantity</b></p>}
- <textarea aria-label={command?'Instruction':'Parts list'} autoFocus rows={command?2:6} value={text} placeholder={command?'Move the shelf up two inches':'Rail, 36 in, 3 1/2 in, 3/4 in, Oak, 2'} onChange={e=>{set(e.target.value);ask([])}}/>
- {matches.length?<><p>Which part should move?</p>{matches.map(p=><button key={p.id} className="file" onClick={()=>review(p.id)}>{p.id} · {p.name}</button>)}</>:<button className="primary" onClick={()=>review()}>Preview</button>}
- </Modal>
+function Attachments({ design, part, close, apply, report }: Editor & { part: Part; close: () => void }) {
+  const [links, set] = useState({ ...part.anchors })
+  const unit = design.unit
+  function edit(axis: Axis, a?: Anchor) {
+    set({ ...links, [axis]: a })
+  }
+  return (
+    <Modal title={'Attach ' + part.id} close={close}>
+      <p>
+        Align one edge or centre with another part. Offsets follow the positive axis direction. Choose Free to
+        keep the current position.
+      </p>
+      <form
+        className="entry"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const data = new FormData(e.currentTarget)
+          const anchors = { ...links }
+          for (const a of axes) {
+            const link = anchors[a],
+              raw = String(data.get(a))
+            if (link && raw !== measure(link.offset, unit))
+              anchors[a] = { ...link, offset: parseEdit(raw, unit) }
+          }
+          try {
+            apply(change(design, { ...part, anchors }), part.id, true)
+            close()
+          } catch (err) {
+            report((err as Error).message)
+          }
+        }}
+      >
+        {axes.map((axis) => {
+          const link = links[axis]
+          return (
+            <div className="relation" key={axis}>
+              <label className="row">
+                <b>{axis.toUpperCase()}</b>
+                <select
+                  aria-label={axis + ' target'}
+                  className="control"
+                  value={link?.target ?? ''}
+                  onChange={(e) =>
+                    edit(
+                      axis,
+                      e.target.value ? { target: e.target.value, from: 0, to: 0, offset: 0 } : undefined,
+                    )
+                  }
+                >
+                  <option value="">Free · {format(part[axis], unit)}</option>
+                  {design.parts
+                    .filter((p) => p.id !== part.id)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.id} · {p.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {link && (
+                <div className="fields" key={link.target}>
+                  {(['from', 'to'] as const).map((k) => (
+                    <label className="field" key={k}>
+                      {k === 'from' ? part.id : link.target}
+                      <select
+                        className="control"
+                        aria-label={axis + ' ' + k}
+                        value={link[k]}
+                        onChange={(e) => edit(axis, { ...link, [k]: Number(e.target.value) })}
+                      >
+                        {edges[axis].map((edge, j) => (
+                          <option key={edge} value={j / 2}>
+                            {edge}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                  <label className="field">
+                    Offset
+                    <span>
+                      <input
+                        name={axis}
+                        aria-label={axis + ' offset'}
+                        defaultValue={measure(link.offset, unit)}
+                      />
+                      <small>{unit}</small>
+                    </span>
+                  </label>
+                </div>
+              )}
+            </div>
+          )
+        })}
+        <button className="primary">Preview placement</button>
+      </form>
+    </Modal>
+  )
 }
-export function usePartEditor(opts:Editor){
- const {design,part,apply,report}=opts
- const [mode,set]=useState<Input>('')
- const close=()=>{set('');report('')}
- const edit=(p:Part)=>{try{apply(change(design,p),p.id)}catch(err){report((err as Error).message)}}
- const unit=design.unit
- const inspector=part&&<div className="inspector" key={part.id+unit}>
- <div className="row"><h2>{part.name}</h2><div className="spacer"/>
- <button title="Edit part" onClick={()=>set('edit')}><PencilLine/></button>
- <button title="Duplicate part" onClick={()=>set('duplicate')}><Copy/></button>
- <button title="Remove part" onClick={()=>set('remove')}><Trash2/></button></div>
- <button className="meta" onClick={()=>set('edit')}>{kinds[part.kind]} · {part.material||'No material'}<ChevronDown size={13}/></button>
- <h3>Dimensions</h3><div className="fields">{dims.map(k=><Field key={k} label={caption(part,k)} value={part[k]} unit={unit} onChange={n=>edit({...part,[k]:n})}/>)}</div>
- <h3>Position</h3><div className="fields">{axes.map(a=><Field key={a} label={a.toUpperCase()} value={part[a]} unit={unit} onChange={n=>edit(move(part,{[a]:n}))}/>)}</div>
- <div className="tools"><button onClick={()=>set('links')}><Link2/>{Object.values(part.anchors??{}).some(Boolean)?'Edit attachments':'Attach to part'}</button>
- <button onClick={()=>set('edit')}>{orientations[part.orientation]}<ChevronDown size={14}/></button></div>
- </div>
- const dialog=mode==='create'||(part&&(mode==='edit'||mode==='duplicate'))?<Details {...opts} initial={mode==='edit'?part!:newBoard(design.parts,mode==='duplicate'?part:undefined)} edit={mode==='edit'} close={close}/>:
- mode==='links'&&part?<Attachments {...opts} part={part} close={close}/>:
- mode==='paste'||mode==='move'?<ImportParts {...opts} command={mode==='move'} close={close}/>:
- mode==='remove'&&part?<Modal title={'Remove '+part.id+'?'} close={close}>
- <p>{part.name} will be removed. Attached parts stay in place and any links to {part.id} are released.</p>
- <button className="primary" onClick={()=>{apply(without(design,part.id));close()}}>Remove part</button></Modal>:null
- return {inspector,dialog,set,edit}
+function ImportParts({
+  design,
+  apply,
+  report,
+  close,
+  command,
+}: Editor & { close: () => void; command: boolean }) {
+  const [text, set] = useState(''),
+    [matches, ask] = useState<Part[]>([])
+  function review(id?: string) {
+    try {
+      if (!command) {
+        const next = readRows(text, design)
+        apply(next, next.parts[design.parts.length].id, true)
+      } else {
+        const cmd = instruction(text, design)
+        if (!id && cmd.matches.length > 1) return ask(cmd.matches)
+        const p = cmd.matches.find((p) => p.id === id) ?? cmd.matches[0]
+        apply(cmd.apply(p), p.id, true)
+      }
+      close()
+    } catch (e) {
+      report((e as Error).message)
+    }
+  }
+  return (
+    <Modal title={command ? 'Move a part' : 'Paste parts'} close={close}>
+      <p>
+        {command
+          ? 'Move by ID or name. Use up, down, left, right, forward or back.'
+          : 'Paste comma- or tab-separated rows in this order. Material and quantity are optional.'}
+      </p>
+      {!command && (
+        <p>
+          <b>Name, Length, Width, Thickness, Material, Quantity</b>
+        </p>
+      )}
+      <textarea
+        aria-label={command ? 'Instruction' : 'Parts list'}
+        autoFocus
+        rows={command ? 2 : 6}
+        value={text}
+        placeholder={command ? 'Move the shelf up two inches' : 'Rail, 36 in, 3 1/2 in, 3/4 in, Oak, 2'}
+        onChange={(e) => {
+          set(e.target.value)
+          ask([])
+        }}
+      />
+      {matches.length ? (
+        <>
+          <p>Which part should move?</p>
+          {matches.map((p) => (
+            <button key={p.id} className="file" onClick={() => review(p.id)}>
+              {p.id} · {p.name}
+            </button>
+          ))}
+        </>
+      ) : (
+        <button className="primary" onClick={() => review()}>
+          Preview
+        </button>
+      )}
+    </Modal>
+  )
 }
-export function ReviewChange({before,next,apply,close}:{before:Design;next:Design;apply:()=>void;close:()=>void}){
- const changes=affected(before,next)
- const additions=next.parts.filter(p=>!before.parts.some(b=>b.id===p.id))
- return <div className="review" role="dialog" aria-label="Review changes">
- <h2>Review changes</h2><p>The drawings show the proposed layout.</p>
- {changes.map(c=><p key={c}>{c}</p>)}
- {additions.map(p=><p key={p.id}>{p.id} · {p.name} · {[p.length,p.width,p.thickness].map(v=>format(v,next.unit)).join(' × ')} · {p.material}</p>)}
- {!changes.length&&!additions.length&&<p>Attachments change. All positions stay the same.</p>}
- <div className="row"><button className="primary" onClick={apply}>Apply changes</button><button onClick={close}>Cancel</button></div>
- </div>
+export function usePartEditor(opts: Editor) {
+  const { design, part, apply, report } = opts
+  const [mode, set] = useState<Input>('')
+  const close = () => {
+    set('')
+    report('')
+  }
+  const edit = (p: Part) => {
+    try {
+      apply(change(design, normalizeHardware(p)), p.id)
+    } catch (err) {
+      report((err as Error).message)
+    }
+  }
+  const unit = design.unit
+  const inspector = part && (
+    <div className="inspector" key={part.id + unit}>
+      <div className="row">
+        <h2>{part.name}</h2>
+        <div className="spacer" />
+        <button title="Edit part" onClick={() => set('edit')}>
+          <PencilLine />
+        </button>
+        <button title="Duplicate part" onClick={() => set('duplicate')}>
+          <Copy />
+        </button>
+        <button title="Remove part" onClick={() => set('remove')}>
+          <Trash2 />
+        </button>
+      </div>
+      <div className="meta">
+        {part.kind === 'hardware' ? hardwareName(part) : kinds[part.kind]} · {part.material || 'No material'}
+      </div>
+      <h3>Dimensions</h3>
+      <div className={'fields' + (measurements(part).length === 4 ? ' four' : '')}>
+        {measurements(part).map(({ key, label, value }) => (
+          <Field
+            key={key}
+            label={label}
+            value={value}
+            unit={unit}
+            onChange={(n) => edit({ ...part, [key]: n })}
+          />
+        ))}
+      </div>
+      <h3>Position</h3>
+      <div className="fields">
+        {axes.map((a) => (
+          <Field
+            key={a}
+            label={a.toUpperCase()}
+            value={part[a]}
+            unit={unit}
+            onChange={(n) => edit(move(part, { [a]: n }))}
+          />
+        ))}
+      </div>
+      <div className="tools">
+        <button onClick={() => set('links')}>
+          <Link2 />
+          {Object.values(part.anchors ?? {}).some(Boolean) ? 'Edit attachments' : 'Attach to part'}
+        </button>
+        <div className="meta">{orientations[part.orientation]}</div>
+      </div>
+    </div>
+  )
+  const dialog =
+    mode === 'create' || (part && (mode === 'edit' || mode === 'duplicate')) ? (
+      <Details
+        {...opts}
+        initial={
+          mode === 'edit' ? part! : newBoard(design.parts, mode === 'duplicate' ? part : undefined, unit)
+        }
+        edit={mode === 'edit'}
+        close={close}
+      />
+    ) : mode === 'links' && part ? (
+      <Attachments {...opts} part={part} close={close} />
+    ) : mode === 'paste' || mode === 'move' ? (
+      <ImportParts {...opts} command={mode === 'move'} close={close} />
+    ) : mode === 'remove' && part ? (
+      <Modal title={'Remove ' + part.id + '?'} close={close}>
+        <p>
+          {part.name} will be removed. Attached parts stay in place and any links to {part.id} are released.
+        </p>
+        <button
+          className="primary"
+          onClick={() => {
+            apply(without(design, part.id))
+            close()
+          }}
+        >
+          Remove part
+        </button>
+      </Modal>
+    ) : null
+  return { inspector, dialog, set, edit }
+}
+export function ReviewChange({
+  before,
+  next,
+  apply,
+  close,
+}: {
+  before: Design
+  next: Design
+  apply: () => void
+  close: () => void
+}) {
+  const changes = affected(before, next)
+  const additions = next.parts.filter((p) => !before.parts.some((b) => b.id === p.id))
+  return (
+    <div className="review" role="dialog" aria-label="Review changes">
+      <h2>Review changes</h2>
+      <p>The drawings show the proposed layout.</p>
+      {changes.map((c) => (
+        <p key={c}>{c}</p>
+      ))}
+      {additions.map((p) => (
+        <p key={p.id}>
+          {p.id} · {p.name} · {[p.length, p.width, p.thickness].map((v) => format(v, next.unit)).join(' × ')}{' '}
+          · {p.material}
+        </p>
+      ))}
+      {!changes.length && !additions.length && <p>Attachments change. All positions stay the same.</p>}
+      <div className="row">
+        <button className="primary" onClick={apply}>
+          Apply changes
+        </button>
+        <button onClick={close}>Cancel</button>
+      </div>
+    </div>
+  )
 }

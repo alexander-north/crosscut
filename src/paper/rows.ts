@@ -1,4 +1,5 @@
 import type { Part } from '../model'
+import { gaugeOf, hardwareType } from '../hardware/presets'
 
 export interface Row {
   part: Part
@@ -14,7 +15,7 @@ export function groupParts(parts: Part[]): Row[] {
   for (const part of parts) {
     if (part.kind === 'reference') continue
     const key = JSON.stringify([
-      part.kind, part.kind === 'hardware' ? part.name : null,
+      part.kind, part.kind === 'hardware' ? [part.name, hardwareType(part), gaugeOf(part), part.gauge == null] : null,
       part.material, part.thickness, part.width, part.length,
     ])
     let row = groups.get(key)
