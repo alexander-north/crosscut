@@ -1,8 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Projection } from '../drawing'
 import type { Design, PaperProps, Unit, View } from '../model'
-import { format } from '../units'
-import { groupParts, paginate, type Row } from './rows'
+import { groupParts, paginate, printDimension, type Row } from './rows'
 import { hardwareFields, hardwareName } from '../hardware/presets'
 import './paper.css'
 
@@ -57,6 +56,11 @@ function Sheet({ design, revision, number, index = 1, count = 1, children }: Doc
   </div>
 }
 
+function Measurement({ value, unit }: { value: number; unit: Unit }) {
+  const { size, rounded } = printDimension(value, unit)
+  return <>{size}{rounded && <small className="cc-rounded">{rounded}</small>}</>
+}
+
 function Schedule({ rows, unit, hardware }: { rows: Row[]; unit: Unit; hardware: boolean }) {
   if (!rows.length) return null
   return <div className="cc-schedule">
@@ -75,12 +79,12 @@ function Schedule({ rows, unit, hardware }: { rows: Row[]; unit: Unit; hardware:
         <td>{part.material}</td>
         {hardware
           ? <td>{hardwareFields(part).map(({key,label,value}) => <span key={key}>
-              {label}{key === 'gauge' && part.gauge == null ? ' (est.)' : ''} <b>{format(value, unit)}</b>
+              {label}{key === 'gauge' && part.gauge == null ? ' (est.)' : ''} <b><Measurement value={value} unit={unit} /></b>
             </span>)}</td>
           : <>
-            <td>{format(part.thickness, unit)}</td>
-            <td>{format(part.width, unit)}</td>
-            <td>{format(part.length, unit)}</td>
+            <td><Measurement value={part.thickness} unit={unit} /></td>
+            <td><Measurement value={part.width} unit={unit} /></td>
+            <td><Measurement value={part.length} unit={unit} /></td>
           </>}
         <td>{ids.length}</td>
       </tr>)}</tbody>

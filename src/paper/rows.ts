@@ -1,10 +1,21 @@
-import type { Part } from '../model'
+import type { Part, Unit } from '../model'
+import { approximate, format } from '../units'
 import { gaugeOf, hardwareType } from '../hardware/presets'
 
 export interface Row {
   part: Part
   ids: string[]
   names: string[]
+}
+
+// Prefer the original grid (fractional inches or whole millimeters).
+// Portable designs can also contain decimal inches on neither grid.
+export function printDimension(value: number, unit: Unit) {
+  const display = format(value, unit)
+  if (!approximate(value, unit)) return { size: display }
+  const other = unit === 'in' ? 'mm' : 'in'
+  const size = approximate(value, other) ? value + '″' : format(value, other)
+  return { size, rounded: display }
 }
 
 // Position and orientation in the assembly do not affect purchasing.
