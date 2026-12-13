@@ -246,3 +246,17 @@ test('gallery uses the latest revision, preserves hardware during unit changes a
   assert.deepEqual(await gallery(alice), { projects: [], more: false })
   assert.equal(db.prepare('SELECT count(*) AS n FROM revisions').get()?.n, 0)
 })
+test('only ordered valid rotation steps can be saved in the private document', async t=>{
+  const {request,login}=setup(t)
+  const user=await login('owner')
+  const path='/api/projects'
+  const rotated={...design,parts:[{...board,rotation:['y','-x','z','x']}]}
+  const created=await request(path,user,'POST',{design:rotated})
+  assert.equal(created.status,201)
+  const url=path+'/'+(await created.json() as Project).id
+  for (const rotation of [['bad'],null,'x',[1],Array(257).fill('x')]) {
+    const changed={...design,parts:[{...board,rotation}]}
+    assert.equal((await request(url,user,'PUT',{design:changed,revision:1})).status,400)
+  }
+  assert.deepEqual((await (await request(url,user)).json() as Project).design,rotated)
+})
