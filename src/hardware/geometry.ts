@@ -1,4 +1,4 @@
-import { camera, type XY } from '../drawing/geometry'
+import { camera, type XY } from '../drawing/camera'
 import { partFrame, type Axis, type Part, type View } from '../model'
 import { gaugeOf, hardwareType } from './presets'
 
