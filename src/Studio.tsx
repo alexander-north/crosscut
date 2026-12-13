@@ -28,7 +28,7 @@ import {
   RectangleHorizontal,
 } from 'lucide-react'
 import { Projection } from './drawing'
-import { views, type Design, type Part, type Point, type View } from './model'
+import { isAngled, views, type Design, type Part, type Point, type View } from './model'
 import { without } from './parts'
 import { useWorkspace } from './workspace'
 
@@ -341,6 +341,11 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
             </div>
           )}
           <footer>
+            {!readOnly && tools.magnetic && show.some(isAngled) && (
+              <small className="magnet-tip" role="status">
+                Magnet snaps to bounding boxes. Angled faces may leave gaps.
+              </small>
+            )}
             <span aria-live="polite">
               {notice?.text ??
                 (many ? ids.length + ' selected' : part ? part.id + ' · ' + part.name : 'No selection')}

@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { groupParts, paginate } from '../src/paper/rows'
+import { groupParts, paginate, printDimension } from '../src/paper/rows'
 import type { Part } from '../src/model'
 
 function part(id: string, values: Partial<Part> = {}): Part {
   return { id, name: 'Rail', material: 'Pine', kind: 'board',
     thickness: 1, length: 20, width: 4, orientation: 'xyz', x: 0, y: 0, z: 0, ...values }
 }
+
+test('printed cuts retain precise sizes when the selected grid rounds them', () => {
+  assert.deepEqual(printDimension(4.5, 'mm'), { size: '4 1/2″', rounded: '≈114 mm' })
+  assert.deepEqual(printDimension(114 / 25.4, 'in'), { size: '114 mm', rounded: '≈4 1/2″' })
+  assert.deepEqual(printDimension(114 / 25.4, 'mm'), { size: '114 mm' })
+  assert.deepEqual(printDimension(4.5, 'in'), { size: '4 1/2″' })
+  assert.deepEqual(printDimension(0.01, 'mm'), { size: '0.01″', rounded: '<1 mm' })
+  assert.deepEqual(printDimension(1.00001, 'in'), { size: '1.00001″', rounded: '≈1″' })
+})
 
 test('list excludes references, combines equal cuts and separates hardware', () => {
   const rows = groupParts([

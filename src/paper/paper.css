@@ -157,6 +157,8 @@
   color: var(--muted);
 }
 .cc-hardware td b { font: 13px/17px var(--mono); color: var(--ink); }
+.cc-rounded { display: block; color: var(--muted); font-size: 12px; }
+.cc-hardware .cc-rounded { display: inline-block; margin-left: 5px; }
 
 @page { size: landscape; margin: 10mm; }
 @media print {

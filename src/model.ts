@@ -64,6 +64,13 @@ function rotationBasis(steps: RotationStep[]): Basis {
   return basis
 }
 
+export function isAngled(part: Part): boolean {
+  if (!part.rotation?.length) return false
+  // A quarter turn (including compound turns) still has axis-aligned faces.
+  return Object.values(rotationBasis(part.rotation)).some(vector =>
+    Object.values(vector).some(component => component !== 0 && Math.abs(component) !== 1))
+}
+
 function envelope(base: Point, basis: Basis): Point {
   const span = (a: Axis) => Math.abs(basis.x[a])*base.x +
     Math.abs(basis.y[a])*base.y + Math.abs(basis.z[a])*base.z
