@@ -57,7 +57,7 @@ Select a part in the list or drawing and press **Ctrl+C**, then **Ctrl+V**. The 
 
 ## Local setup
 
-Use Node 22.13 or a newer supported release. Run `npm ci`, `npm test` and `npm run build`. For the local guest flow, run `npx wrangler d1 migrations apply crosscut --local`, then `npm run preview`. For hot reloading, keep that Worker on port 8787 and run `npm run dev` in a second terminal. Vite proxies API and login paths to the local Worker.
+Use Node 22.13 or a newer supported release. Run `npm ci`, `npm test` and `npm run build`. For the local guest flow, run `npx wrangler d1 migrations apply crosscut --local`, then `npm run preview`. The preview command uses the latest compatibility date supported by the bundled local runtime (2026-09-28). Production keeps the date in `wrangler.jsonc`. For hot reloading, keep that Worker on port 8787 and run `npm run dev` in a second terminal. Vite proxies API and login paths to the local Worker.
 
 The React and Vite client uses Three.js math for shared SVG projections. Hono handles the Worker API, Zod validates designs, and oauth4webapi implements OIDC with the registered issuer. The private issuer SDK is not a build dependency. D1 binds as DB. Guest editing, text moves and printing need no model service.
 
