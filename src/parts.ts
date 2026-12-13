@@ -1,5 +1,5 @@
-import {size,type Design,type Part,type Axis} from './model'
-import {parseLength,format} from './units'
+import {size,type Unit,type Design,type Part,type Axis} from './model'
+import {parseEdit,format,snap} from './units'
 import {axes,move,resolve} from './design'
 
 export const orientations={
@@ -17,11 +17,11 @@ export function nextId(parts:Part[],kind:Part['kind']){
  const n=1+Math.max(0,...parts.filter(p=>p.id.startsWith(prefix)).map(p=>Number(p.id.slice(1))||0))
  return prefix+String(n).padStart(2,'0')
 }
-export function newBoard(parts:Part[],source?:Part):Part {
+export function newBoard(parts:Part[],source?:Part,unit:Unit='in'):Part {
  const id=nextId(parts,source?.kind??'board')
- const y=parts.length?Math.max(...parts.map(p=>p.y+size(p).y))+1:0
+ const y=parts.length?snap(Math.max(...parts.map(p=>p.y+size(p).y))+1,unit):0
  if(source)return {...source,id,name:source.name.slice(0,155)+' copy',anchors:undefined,y}
- return {id,name:'Board '+id,material:'Pine',length:24,width:5.5,thickness:0.75,x:0,y,z:0,orientation:'xzy',kind:'board'}
+ return {id,name:'Board '+id,material:'Pine',length:snap(24,unit),width:snap(5.5,unit),thickness:snap(0.75,unit),x:0,y,z:0,orientation:'xzy',kind:'board'}
 }
 export function readRows(text:string,design:Design) {
  const rows=text.trim().split(/\r?\n/).filter(line=>line.trim())
@@ -32,11 +32,11 @@ export function readRows(text:string,design:Design) {
   const [name,l,w,t,material,qty]=cells
   if(i===0 && name.toLowerCase()==='name' && l?.toLowerCase()==='length')return
   const count=Number(qty||1)
-  const [length,width,thickness]=[l,w,t].map(v=>parseLength(v??'',design.unit))
+  const [length,width,thickness]=[l,w,t].map(v=>parseEdit(v??'',design.unit))
   if(!name||name.length>160||cells.length>6||material?.length>160||![length,width,thickness].every(n=>n>0&&n<=1e6)||!Number.isInteger(count)||count<1)
    throw Error('Check row '+(i+1)+'. Enter a name, three positive dimensions and an optional material and whole quantity.')
   if(parts.length+count>500)throw Error('A design holds up to 500 parts.')
-  for(let j=0;j<count;j++)parts.push({...newBoard(parts),name,material:material||'Pine',length,width,thickness})
+  for(let j=0;j<count;j++)parts.push({...newBoard(parts,undefined,design.unit),name,material:material||'Pine',length,width,thickness})
  })
  if(parts.length===design.parts.length)throw Error('Enter a part below the header.')
  return resolve({...design,parts})
@@ -68,10 +68,10 @@ export function instruction(input:string,design:Design) {
  const keys:Record<string,[Axis,number]>={up:['y',1],down:['y',-1],left:['x',-1],right:['x',1],forward:['z',1],back:['z',-1],backward:['z',-1]}
  const [axis,sign]=keys[direction]
  const words=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve']
- const n=parseLength(amount.replace(/^[a-z]+/,w=>words.includes(w)?String(words.indexOf(w)):w),design.unit)
+ const n=parseEdit(amount.replace(/^[a-z]+/,w=>words.includes(w)?String(words.indexOf(w)):w),design.unit)
  if(!(n>0&&n<=1e6))throw Error('Enter a positive distance, such as 1/2 in or 15 mm.')
  const exact=design.parts.filter(p=>p.id.toLowerCase()===target)
  const matches=exact.length?exact:design.parts.filter(p=>p.name.toLowerCase().includes(target))
  if(!matches.length)throw Error('No matching part. Try its ID.')
- return {matches,apply:(p:Part)=>change(design,move(p,{[axis]:p[axis]+n*sign}))}
+ return {matches,apply:(p:Part)=>change(design,move(p,{[axis]:snap(p[axis]+n*sign,design.unit)}))}
 }

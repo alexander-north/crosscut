@@ -37,10 +37,10 @@ export function example():Design {
   const panel:Part={id:'A01',name:'Backboard',material:'Pine',kind:'board',x:0,y:0,z:0,length:63,width:10,thickness:1,orientation:'xyz'}
   const center:Anchor={target:panel.id,from:.5,to:.5,offset:0}
   const shelf:Part={...panel,id:'A02',name:'Rear shelf',width:4,orientation:'xzy',anchors:{
-    x:center,y:{target:panel.id,from:1,to:1,offset:-20/3},z:{target:panel.id,from:1,to:0,offset:0}
+    x:center,y:{target:panel.id,from:1,to:1,offset:-6.6875},z:{target:panel.id,from:1,to:0,offset:0}
   }}
   const inside:Part={...shelf,id:'A03',name:'Inside shelf',length:62,width:7,anchors:{...shelf.anchors,z:{target:panel.id,from:0,to:1,offset:0}}}
   const desk:Part={...panel,id:'R01',kind:'reference',name:'Desktop',material:'Existing',orientation:'xzy',x:-.5,y:7.5,z:1,length:64,width:24,thickness:2.5}
-  const clamps=[4,31,58].map((x,i):Part=>({...panel,id:'B0'+(i+1),name:'Mounting clamp',kind:'hardware',material:'Steel',length:1,width:0.4,thickness:3,y:10,x,z:0}))
+  const clamps=[4,31,58].map((x,i):Part=>({...panel,id:'B0'+(i+1),name:'C-clamp',kind:'hardware',hardware:'c-clamp',material:'Steel',length:.75,width:4,thickness:3,gauge:.375,y:6.375,x,z:-.375}))
   return resolve({title:'Desk backboard',unit:'in',parts:[panel,shelf,inside,...clamps,desk]})
 }

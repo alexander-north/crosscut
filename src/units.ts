@@ -1,17 +1,33 @@
 import type {Unit} from './model'
-export function measure(value:number, unit:Unit) {
-  if(unit==='mm') return String(+(value*25.4).toFixed(5))
-  const n=Math.abs(value)
-  for(const d of [2,4,8,16,32,64,3,6,12,24]) {
-    const a=Math.round(n*d)
-    if(Math.abs(a/d-n)>1e-9) continue
-    if(a%d===0) return String(Math.round(value))
-    return (value<0?'-':'')+(a>=d?Math.floor(n)+' ':'')+(a%d)+'/'+d
-  }
-  return String(+value.toFixed(6))
+export function ticks(unit:Unit){return unit==='in'?16:25.4}
+export function snap(value:number,unit:Unit) {
+  const scale=ticks(unit)
+  return Math.sign(value)*Math.round(Math.abs(value)*scale+1e-10)/scale
 }
-export function format(value:number, unit:Unit):string {
-  return measure(value,unit)+(unit==='mm'?' mm':'″')
+export function approximate(value:number,unit:Unit){
+  return Math.abs(snap(value,unit)-value)>1e-8
+}
+export function measure(value:number,unit:Unit){
+  const rounded=snap(value,unit)
+  if(unit==='mm')return String(Math.round(rounded*25.4))
+  const n=Math.abs(rounded)
+  if(Number.isInteger(n))return String(rounded)
+  const whole=Math.floor(n)
+  let numerator=Math.round((n-whole)*16), denominator=16
+  while(numerator>0 && numerator%2===0){numerator/=2;denominator/=2}
+  return (rounded<0?'-':'')+(whole?whole+' ':'')+numerator+'/'+denominator
+}
+export function format(value:number,unit:Unit):string{
+  const label=measure(value,unit)
+  // A small legacy part can be below one display increment. Never label it as zero.
+  if(label==='0'&&approximate(value,unit))return (value<0?'−':'')+(unit==='in'?'<1/16″':'<1 mm')
+  return (approximate(value,unit)?'≈':'')+label+(unit==='mm'?' mm':'″')
+}
+export function parseEdit(input:string,unit:Unit){
+  const value=parseLength(input,unit)
+  const suffix=input.trim().toLowerCase().match(/(mm|cm|inches|inch|in|″|")$/)?.[0]
+  const grid=suffix?(suffix==='mm'||suffix==='cm'?'mm':'in'):unit
+  return snap(value,grid)
 }
 export function parseLength(input:string,unit:Unit):number {
   let s=input.trim().toLowerCase().replace(/[−–]/g,'-').replace(/[½¼¾⅛⅜⅝⅞]/g,c=>' '+['1/2','1/4','3/4','1/8','3/8','5/8','7/8']['½¼¾⅛⅜⅝⅞'.indexOf(c)]).trim()

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {example,resolve,move} from '../src/design'
 import {change,readRows,instruction,without} from '../src/parts'
 import {size} from '../src/model'
-import {format,measure,parseLength} from '../src/units'
+import {format,measure,parseLength,parseEdit,snap} from '../src/units'
 import {groupParts} from '../src/paper/rows'
 
 test('desk panels and shelf anchors use a common physical origin',()=>{
@@ -15,7 +15,7 @@ test('desk panels and shelf anchors use a common physical origin',()=>{
  assert.equal(inside.z,1)
  assert.equal(rear.z+size(rear).z,0)
  assert.equal(rear.y,inside.y)
- assert.ok(Math.abs(10-(rear.y+1)-20/3)<1e-10)
+ assert.equal(10-(rear.y+1),6+11/16)
 })
 test('a deeper rear shelf grows away from the panel, never into it',()=>{
  const d=example()
@@ -25,13 +25,13 @@ test('a deeper rear shelf grows away from the panel, never into it',()=>{
  assert.deepEqual(updated.parts.filter(p=>p.id!=='A02'),d.parts.filter(p=>p.id!=='A02'))
  assert.equal(groupParts(updated.parts).length,4)
  assert.equal(groupParts(updated.parts)[3].ids.length,3)
- assert.equal(format(4.5,'mm'),'114.3 mm')
+ assert.equal(format(4.5,'mm'),'≈114 mm')
  assert.deepEqual(resolve(JSON.parse(JSON.stringify({...updated,unit:'mm'}))).parts,updated.parts)
 })
 test('units support fractional input and explicit override without rounding the model',()=>{
  for(const [s,n] of [['4 1/2',4.5],['4-1/2',4.5],['4½',4.5],['-1/8',-.125],['.125',.125],['25.4 mm',1],['2.54cm',1]] as const)assert.equal(parseLength(s,'in'),n)
  assert.equal(parseLength('4 1/2″','mm'),4.5)
- assert.equal(measure(7/3,'in'),'2 1/3')
+ assert.equal(measure(7/3,'in'),'2 5/16')
  assert.equal(measure(-.0625,'in'),'-1/16')
  for(const s of ['','1/0','3x4','2 /','1.2.3','1+3'])assert.equal(Number.isFinite(parseLength(s,'in')),false)
 })
@@ -75,4 +75,18 @@ test('instructions resolve ambiguous names before isolated edits',()=>{
  assert.deepEqual(next.parts[1],d.parts[1])
  assert.throws(()=>instruction('move rail left 2 in',d))
  assert.throws(()=>instruction('resize shelf',d))
+})
+test('grid rounding is symmetric and never changes an existing measurement on unit conversion',()=>{
+ assert.equal(parseEdit('6.313','in'),6.3125)
+ assert.equal(format(6.313,'in'),'≈6 5/16″')
+ assert.equal(parseEdit('-3.3169','in'),-3.3125)
+ assert.equal(parseEdit('-1/32','in'),-1/16)
+ assert.equal(parseEdit('0.2','mm'),0)
+ assert.equal(parseEdit('12.6','mm'),13/25.4)
+ assert.equal(parseEdit('1/16 in','mm'),1/16)
+ assert.equal(format(0.015,'in'),'<1/16″')
+ for(const unit of ['in','mm'] as const)for(let i=-120;i<150;i++){
+   const value=snap(i/13,unit)
+   assert.equal(parseEdit(measure(value,unit),unit),value)
+ }
 })
