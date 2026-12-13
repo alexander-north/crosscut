@@ -14,6 +14,7 @@ function Dimension({from, to, at, start, vertical, text, color}: {
     <path d={`M${from},${start+4}V${at+5} M${to},${start+4}V${at+5} M${from},${at}H${to}`}
       stroke={color} strokeWidth=".75" fill="none" />
     <path d={`M${from-3},${at+3}l6,-6 M${to-3},${at+3}l6,-6`} stroke={color} strokeWidth="1.25"/>
+    {!short && <rect x={mid-text.length*3.65-4} y={at-8} width={text.length*7.3+8} height={16} fill="white"/>}
     <text x={mid} y={at+(short ? 12 : 0)} fill={color} textAnchor="middle" dominantBaseline="central"
       fontSize="12" fontFamily="'IBM Plex Mono', monospace" stroke="white" strokeWidth="5"
       paintOrder="stroke">{text}</text>
