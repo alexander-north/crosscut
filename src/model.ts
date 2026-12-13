@@ -6,7 +6,11 @@ export type Point = Record<Axis, number>
 export type Anchor = { target: string; from: 0 | 0.5 | 1; to: 0 | 0.5 | 1; offset: number }
 export const hardwareTypes = ['screw', 'nail', 'c-clamp', 'l-bracket', 'c-bracket', 'strap'] as const
 export type HardwareType = (typeof hardwareTypes)[number]
+export const rotationSteps = ['x','-x','y','-y','z','-z'] as const
+export type RotationStep = (typeof rotationSteps)[number]
 export type Part = Point & {
+  // Ordered 45 degree turns about world axes, using the right-hand rule.
+  rotation?: RotationStep[]
   hardware?: HardwareType
   gauge?: number
   anchors?: Partial<Record<Axis, Anchor>>
@@ -39,6 +43,7 @@ export interface ProjectionProps {
   unit: Unit
   view: View
   selected?: string
+  hiddenParts?: Part[]
   onSelect?: (id: string) => void
   onMove?: (id: string, position: Point) => void
   print?: boolean
