@@ -1,3 +1,4 @@
+import {Home} from './Home'
 import {usePartEditor,ReviewChange} from './PartEditor'
 import {axes,resolve,move} from './design'
 import {ClipboardPaste,SquareTerminal} from 'lucide-react'
@@ -18,6 +19,10 @@ function Pane({view,change,expand,full,children}:{view:View;change:(v:View)=>voi
 }
 export function Studio(){
  const project=useProjects()
+ if(project.home)return <Home project={project} opened={()=>{}}/>
+ return <Editor key={project.doc.id} project={project}/>
+}
+function Editor({project}:{project:ReturnType<typeof useProjects>}){
  const {design,commit,error,report}=project
  const [selected,select]=useState('A02')
  const [preview,showPreview]=useState<Part[]|null>(null)
