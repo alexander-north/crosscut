@@ -98,7 +98,8 @@ export interface ProjectionProps {
   view: View
   selected?: string
   hiddenParts?: Part[]
-  onSelect?: (id: string) => void
+  selection?: string[]
+  onSelect?: (id: string, additive?:boolean) => void
   onMove?: (id: string, position: Point) => void
   print?: boolean
   zoom?: number

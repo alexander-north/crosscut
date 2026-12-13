@@ -1,6 +1,9 @@
 import { Home } from './Home'
-import { usePartEditor, ReviewChange } from './PartEditor'
-import { axes, resolve, move } from './design'
+import { usePartEditor } from './PartEditor'
+import { translate, pasteGroup } from './selection'
+import { Alignment } from './Alignment'
+import { MovePad } from './drawing/MovePad'
+import { ticks, format } from './units'
 import { ClipboardPaste, SquareTerminal } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { useProjectBar } from './ProjectBar'
@@ -24,8 +27,8 @@ import {
   RectangleHorizontal,
 } from 'lucide-react'
 import { Projection } from './drawing'
-import { views, type Design, type Part, type View } from './model'
-import { pastePart, without } from './parts'
+import { views, type Design, type Part, type Point, type View } from './model'
+import { without } from './parts'
 import { useWorkspace } from './workspace'
 
 function Pane({
@@ -89,50 +92,55 @@ export function Studio() {
 }
 function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
   const { design, commit, error, report } = project
-  const [selected, select] = useState(
-    () => design.parts.find((p) => p.kind === 'board')?.id ?? design.parts[0]?.id ?? '',
-  )
+  const readOnly = !!project.doc.public
+  const [picked, pick] = useState<string[]>(() => [
+    design.parts.find((p) => p.kind === 'board')?.id ?? design.parts[0]?.id ?? '',
+  ])
+  const selected = picked.at(-1)
   const [preview, showPreview] = useState<Part[] | null>(null)
   const [angles, setAngles] = useState(views.slice(0, 4))
   const [layout, layoutSet] = useState('grid')
   const [full, expand] = useState<number | null>(null)
-  const tools = useWorkspace(design.parts, project.doc.id)
-  const prior = useRef<{ angles: View[]; selected: string } | null>(null)
+  const tools = useWorkspace(design.parts, project.doc.id, readOnly)
+  const prior = useRef<{ angles: View[]; selected: string[] } | null>(null)
   function focus(i: number) {
     if (full === null) {
-      prior.current = { angles, selected }
+      prior.current = { angles, selected: picked }
       expand(i)
     } else {
       if (prior.current) {
         setAngles(prior.current.angles)
-        select(prior.current.selected)
+        pick(prior.current.selected)
       }
       expand(null)
       prior.current = null
     }
   }
   const { parts, unit } = design
-  const part = parts.find((p) => p.id === selected) ?? parts[0]
-  const [proposal, propose] = useState<{ next: Design; id?: string } | null>(null)
-  function apply(next: Design, id?: string, preview = false) {
-    const dependent =
-      id &&
-      next.parts.some((p) => {
-        const old = parts.find((o) => o.id === p.id)
-        return old && p.id !== id && axes.some((a) => Math.abs(p[a] - old[a]) > 1e-9)
-      })
-    const target = next.parts.find((p) => p.id === id)
-    if (target && !parts.some((p) => p.id === id)) tools.visibility([target.id], true)
-    if (preview || dependent) {
-      propose({ next, id })
+  const part = parts.find((p) => p.id === selected) ?? parts.find((p) => picked.includes(p.id)) ?? parts[0]
+  const ids = picked.filter((id) => parts.some((p) => p.id === id))
+  if (!ids.length && part) ids.push(part.id)
+  const many = ids.length > 1
+  function select(id: string, additive = false) {
+    if (!additive) {
+      pick([id])
       return
     }
+    pick(ids.includes(id) ? (ids.length > 1 ? ids.filter((v) => v !== id) : ids) : [...ids, id])
+  }
+  function apply(next: Design, id?: string) {
+    const target = next.parts.find((p) => p.id === id)
+    if (target && !parts.some((p) => p.id === id)) tools.visibility([target.id], true)
     commit(next)
     if (target) select(target.id)
   }
   const editor = usePartEditor({ design, part, apply, report })
-  const bar = useProjectBar(project, !!proposal || !!editor.dialog)
-  const clipboard = useRef<{ source: Part; count: number } | null>(null)
+  const bar = useProjectBar(
+    project,
+    !!editor.dialog,
+    <Alignment design={design} ids={ids} apply={commit} report={report} />,
+  )
+  const clipboard = useRef<{ source: Part[]; count: number } | null>(null)
   const [notice, notify] = useState<{ text: string; deleted?: boolean } | null>(null)
   useEffect(() => {
     if (!notice) return
@@ -148,7 +156,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
         event.shiftKey ||
         bar.menuOpen ||
         editor.dialog ||
-        proposal ||
+        readOnly ||
         preview ||
         project.busy ||
         !project.ready
@@ -160,27 +168,57 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
       )
         return
       if (window.getSelection()?.toString()) return
+      if (event.key === 'Escape' && many) {
+        select(part.id)
+        return
+      }
       const modified = event.ctrlKey || event.metaKey
       const key = event.key.toLowerCase()
       if (modified && (key === 'z' || key === 'y')) notify(null)
+      if (
+        !modified &&
+        part &&
+        ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(event.key)
+      ) {
+        event.preventDefault()
+        const axis =
+          key === 'pageup' || key === 'pagedown'
+            ? 'z'
+            : key === 'arrowleft' || key === 'arrowright'
+              ? 'x'
+              : 'y'
+        const delta = (['arrowleft', 'arrowdown', 'pagedown'].includes(key) ? -1 : 1) / ticks(unit)
+        try {
+          commit(translate(design, ids, { [axis]: delta }))
+        } catch (e) {
+          report((e as Error).message)
+        }
+        return
+      }
       if (event.repeat) return
       if (!modified && key === 'delete' && part) {
         event.preventDefault()
-        commit(without(design, part.id))
-        notify({ text: part.id + ' removed · Ctrl+Z to undo', deleted: true })
+        commit(ids.reduce((d, id) => without(d, id), design))
+        notify({
+          text: (many ? ids.length + ' parts' : part.id) + ' removed · Ctrl+Z to undo',
+          deleted: true,
+        })
       } else if (modified && key === 'c' && part) {
         event.preventDefault()
-        clipboard.current = { source: part, count: 0 }
-        notify({ text: part.id + ' copied · Ctrl+V to paste' })
+        clipboard.current = { source: parts.filter((p) => ids.includes(p.id)), count: 0 }
+        notify({ text: (many ? ids.length + ' parts' : part.id) + ' copied · Ctrl+V to paste' })
       } else if (modified && key === 'v' && clipboard.current) {
         event.preventDefault()
         const saved = clipboard.current
         try {
-          const next = pastePart(design, saved.source, saved.count + 1)
+          const next = pasteGroup(design, saved.source, saved.count + 1)
           const copy = next.parts[next.parts.length - 1]
           saved.count++
-          apply(next, copy.id)
-          notify({ text: copy.id + ' pasted' })
+          commit(next)
+          const added = next.parts.slice(parts.length).map((p) => p.id)
+          tools.visibility(added, true)
+          pick(added)
+          notify({ text: (added.length > 1 ? added.length + ' parts' : copy.id) + ' pasted' })
         } catch (error) {
           report((error as Error).message)
         }
@@ -189,18 +227,11 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
   })
-  const scene = proposal?.next.parts ?? preview ?? parts
+  const scene = preview ?? parts
   const hiddenParts = scene.filter((p) => tools.hidden.has(p.id))
   const show = scene.filter((p) => !tools.hidden.has(p.id))
   useEffect(() => {
-    const cancel = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') propose(null)
-    }
-    window.addEventListener('keydown', cancel)
-    return () => window.removeEventListener('keydown', cancel)
-  }, [])
-  useEffect(() => {
-    const active = document.querySelector<HTMLElement>('.list .chosen')
+    const active = document.querySelector<HTMLElement>('.list .primary-part')
     if (active?.parentElement) {
       const list = active.parentElement
       if (active.offsetTop < list.scrollTop) list.scrollTop = active.offsetTop
@@ -208,15 +239,43 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
         list.scrollTop = active.offsetTop + active.offsetHeight - list.clientHeight
     }
   }, [part?.id])
-  function choose(p: Part) {
-    select(p.id)
+  function movement(id: string, pos: Point) {
+    const origin = parts.find((p) => p.id === id)!
+    return translate(design, ids.includes(id) ? ids : [id], {
+      x: pos.x - origin.x,
+      y: pos.y - origin.y,
+      z: pos.z - origin.z,
+    })
+  }
+  const drag = {
+    selection: ids,
+    magnetic: tools.magnetic,
+    parts: show,
+    hiddenParts,
+    unit,
+    onPreview: (id: string, pos: Point | null) => {
+      try {
+        showPreview(pos ? movement(id, pos).parts : null)
+      } catch {
+        showPreview(null)
+      }
+    },
+    onMove: readOnly
+      ? undefined
+      : (id: string, pos: Point) => {
+          try {
+            commit(movement(id, pos))
+          } catch (e) {
+            report((e as Error).message)
+          }
+        },
   }
   return (
-    <div className="app" data-review={proposal ? 'true' : undefined}>
+    <div className="app">
       {bar.header}
       {(!project.ready || project.busy) && <div className="loading" aria-busy="true" />}
-      <main style={tools.style} className={proposal ? 'reviewing' : ''}>
-        <div ref={tools.paneArea} className="workspace" inert={!!proposal}>
+      <main style={tools.style} inert={bar.modal}>
+        <div ref={tools.paneArea} className="workspace">
           <div className="bar editor-bar">
             {bar.controls}
             <div className="view-controls">
@@ -252,34 +311,10 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
                       <Projection
                         key={tools.reset}
                         zoom={tools.zoom}
-                        magnetic={tools.magnetic}
-                        parts={show}
-                        hiddenParts={hiddenParts}
-                        unit={unit}
+                        {...drag}
                         view={view}
-                        selected={proposal?.id ?? part?.id}
+                        selected={part?.id}
                         onSelect={select}
-                        onPreview={(id, pos) => {
-                          if (!pos) return showPreview(null)
-                          try {
-                            showPreview(
-                              resolve({
-                                ...design,
-                                parts: parts.map((p) => (p.id === id ? move(p, pos) : p)),
-                              }).parts,
-                            )
-                          } catch {
-                            showPreview(null)
-                          }
-                        }}
-                        onMove={(id, pos) =>
-                          editor.edit(
-                            move(
-                              parts.find((p) => p.id === id)!,
-                              pos,
-                            ),
-                          )
-                        }
                       />
                     </Pane>
                   ),
@@ -288,15 +323,23 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
           ) : (
             <div className="empty">
               <Box size={36} />
-              <h2>Start your drawing</h2>
-              <button className="double-outline" onClick={() => editor.set('create')}>
-                <Plus /> Add board
-              </button>
+              {readOnly ? (
+                <h2>Empty project</h2>
+              ) : (
+                <>
+                  <h2>Start your drawing</h2>
+                  <button className="double-outline" onClick={() => editor.set('create')}>
+                    <Plus />
+                    Add board
+                  </button>
+                </>
+              )}
             </div>
           )}
           <footer>
             <span aria-live="polite">
-              {notice?.text ?? (part ? part.id + ' · ' + part.name : 'No selection')}
+              {notice?.text ??
+                (many ? ids.length + ' selected' : part ? part.id + ' · ' + part.name : 'No selection')}
             </span>
             <div className="spacer" />
             {tools.zoom > 1 && <small className="pan-tip">Shift + drag to pan</small>}Grid ·{' '}
@@ -305,24 +348,13 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
         </div>
         {tools.divider}
         <aside>
-          {proposal ? (
-            <ReviewChange
-              before={design}
-              next={proposal.next}
-              apply={() => {
-                commit(proposal.next)
-                if (proposal.id) select(proposal.id)
-                propose(null)
-              }}
-              close={() => propose(null)}
-            />
-          ) : (
-            <>
-              <div className="bar">
-                <Layers />
-                <span>Parts</span>
-                <small>{parts.length}</small>
-                <div className="spacer" />
+          <div className="bar">
+            <Layers />
+            <span>Parts</span>
+            <small>{parts.length}</small>
+            <div className="spacer" />
+            {!readOnly && (
+              <>
                 <button title="Move by instruction" onClick={() => editor.set('move')}>
                   <SquareTerminal />
                 </button>
@@ -333,50 +365,99 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
                   <Plus />
                   Add part
                 </button>
+              </>
+            )}
+          </div>
+          <div className="list">
+            {parts.map((p) => {
+              const hidden = tools.hidden.has(p.id)
+              const label = (hidden ? 'Show ' : 'Hide ') + p.name + ' · ' + p.id
+              return (
+                <div
+                  key={p.id}
+                  className={
+                    'part-line' +
+                    (ids.includes(p.id) ? ' chosen' : '') +
+                    (p.id === part?.id ? ' primary-part' : '') +
+                    (hidden ? ' muted' : '')
+                  }
+                >
+                  <button
+                    aria-pressed={ids.includes(p.id)}
+                    aria-keyshortcuts="Delete Control+C Control+V"
+                    title={p.name}
+                    onClick={(event) => select(p.id, event.shiftKey)}
+                  >
+                    {p.kind === 'board' ? (
+                      <Cuboid />
+                    ) : p.kind === 'hardware' ? (
+                      <Component />
+                    ) : (
+                      <RectangleHorizontal />
+                    )}
+                    <code>{p.id}</code>
+                    <span>{p.name}</span>
+                  </button>
+                  <button
+                    className="visibility"
+                    title={label}
+                    aria-label={label}
+                    aria-pressed={!hidden}
+                    onClick={() => tools.visibility([p.id], hidden)}
+                  >
+                    {hidden ? <EyeOff /> : <Eye />}
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+          {part &&
+            (readOnly ? (
+              <div className="inspector readonly">
+                <h2>{part.name}</h2>
+                <div className="meta">{part.material}</div>
+                <h3>Length × width × thickness</h3>
+                <p>{[part.length, part.width, part.thickness].map((n) => format(n, unit)).join(' × ')}</p>
+                <h3>Position · X Y Z</h3>
+                <p>{[part.x, part.y, part.z].map((n) => format(n, unit)).join(' · ')}</p>
+                {project.doc.id === 'cubby-bench' && (
+                  <a
+                    className="site"
+                    target="_blank"
+                    rel="noreferrer"
+                    href="https://www.ana-white.com/woodworking-projects/1x12-cubby-bench"
+                  >
+                    Based on Ana White’s 1×12 Cubby Bench ↗
+                  </a>
+                )}
               </div>
-              <div className="list">
-                {parts.map((p) => {
-                  const hidden = tools.hidden.has(p.id)
-                  const label = (hidden ? 'Show ' : 'Hide ') + p.name + ' · ' + p.id
-                  return (
-                    <div
-                      key={p.id}
-                      className={
-                        'part-line' + (p.id === part?.id ? ' chosen' : '') + (hidden ? ' muted' : '')
-                      }
-                    >
-                      <button
-                        aria-pressed={p.id === part?.id}
-                        aria-keyshortcuts="Delete Control+C Control+V"
-                        title={p.name}
-                        onClick={() => choose(p)}
-                      >
-                        {p.kind === 'board' ? (
-                          <Cuboid />
-                        ) : p.kind === 'hardware' ? (
-                          <Component />
-                        ) : (
-                          <RectangleHorizontal />
-                        )}
-                        <code>{p.id}</code>
-                        <span>{p.name}</span>
-                      </button>
-                      <button
-                        className="visibility"
-                        title={label}
-                        aria-label={label}
-                        aria-pressed={!hidden}
-                        onClick={() => tools.visibility([p.id], hidden)}
-                      >
-                        {hidden ? <EyeOff /> : <Eye />}
-                      </button>
+            ) : (
+              <>
+                {many ? (
+                  <div className="inspector">
+                    <h2>{ids.length} parts selected</h2>
+                    <p>
+                      Align in the toolbar or move together with the arrow keys. Shift-click to change the
+                      selection.
+                    </p>
+                  </div>
+                ) : (
+                  editor.inspector
+                )}
+                <div className="transform-dock">
+                  {many ? (
+                    <div className="meta">
+                      Move selection
+                      <br />X / Y · Arrow keys
+                      <br />Z · Page Up / Down
                     </div>
-                  )
-                })}
-              </div>
-              {editor.inspector}
-            </>
-          )}
+                  ) : (
+                    editor.turns
+                  )}
+                  <MovePad {...drag} part={part} />
+                </div>
+              </>
+            ))}
         </aside>
       </main>
       {editor.dialog}

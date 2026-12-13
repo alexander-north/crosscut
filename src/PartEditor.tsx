@@ -4,24 +4,13 @@ import { Copy, Link2, Trash2, PencilLine } from 'lucide-react'
 import type { Part, Unit, Design, Axis, Anchor, RotationStep } from './model'
 import { axes, move, resolve, rotatePart } from './design'
 import { format, measure, parseEdit, approximate, snap, ticks } from './units'
-import {
-  orientations,
-  edges,
-  kinds,
-  nextId,
-  newBoard,
-  change,
-  without,
-  readRows,
-  instruction,
-  affected,
-} from './parts'
+import { orientations, edges, kinds, nextId, newBoard, change, without, readRows, instruction } from './parts'
 import { Modal } from './ProjectBar'
 
 type Editor = {
   design: Design
   part?: Part
-  apply: (next: Design, id?: string, preview?: boolean) => void
+  apply: (next: Design, id?: string) => void
   report: (message: string) => void
 }
 type Input = 'create' | 'duplicate' | 'edit' | 'paste' | 'move' | 'remove' | 'links' | ''
@@ -246,7 +235,7 @@ function Attachments({ design, part, close, apply, report }: Editor & { part: Pa
               anchors[a] = { ...link, offset: parseEdit(raw, unit) }
           }
           try {
-            apply(change(design, { ...part, anchors }), part.id, true)
+            apply(change(design, { ...part, anchors }), part.id)
             close()
           } catch (err) {
             report((err as Error).message)
@@ -315,7 +304,7 @@ function Attachments({ design, part, close, apply, report }: Editor & { part: Pa
             </div>
           )
         })}
-        <button className="primary">Preview placement</button>
+        <button className="primary">Apply attachments</button>
       </form>
     </Modal>
   )
@@ -333,12 +322,12 @@ function ImportParts({
     try {
       if (!command) {
         const next = readRows(text, design)
-        apply(next, next.parts[design.parts.length].id, true)
+        apply(next, next.parts[design.parts.length].id)
       } else {
         const cmd = instruction(text, design)
         if (!id && cmd.matches.length > 1) return ask(cmd.matches)
         const p = cmd.matches.find((p) => p.id === id) ?? cmd.matches[0]
-        apply(cmd.apply(p), p.id, true)
+        apply(cmd.apply(p), p.id)
       }
       close()
     } catch (e) {
@@ -379,7 +368,7 @@ function ImportParts({
         </>
       ) : (
         <button className="primary" onClick={() => review()}>
-          Preview
+          {command ? 'Move part' : 'Add parts'}
         </button>
       )}
     </Modal>
@@ -460,6 +449,21 @@ export function usePartEditor(opts: Editor) {
           />
         ))}
       </div>
+      <div className="tools">
+        <button onClick={() => set('links')}>
+          <Link2 />
+          {Object.values(part.anchors ?? {}).some(Boolean) ? 'Edit attachments' : 'Attach to part'}
+        </button>
+        <div className="meta">
+          {part.rotation?.length ? 'Base · ' : ''}
+          {orientations[part.orientation]}
+        </div>
+      </div>
+    </div>
+  )
+  const turns = part && (
+    <div className="turn-controls">
+      {' '}
       <div className="rotation-title">
         <h3>Rotation</h3>
         {part.rotation?.length ? (
@@ -469,7 +473,7 @@ export function usePartEditor(opts: Editor) {
           Reset
         </button>
       </div>
-      <div className="fields turns">
+      <div className="turns">
         {axes.map((a, i) => {
           const axis = a.toUpperCase()
           const direction = ['Left–right', 'Vertical', 'Front–back'][i]
@@ -497,16 +501,6 @@ export function usePartEditor(opts: Editor) {
             </div>
           )
         })}
-      </div>
-      <div className="tools">
-        <button onClick={() => set('links')}>
-          <Link2 />
-          {Object.values(part.anchors ?? {}).some(Boolean) ? 'Edit attachments' : 'Attach to part'}
-        </button>
-        <div className="meta">
-          {part.rotation?.length ? 'Base · ' : ''}
-          {orientations[part.orientation]}
-        </div>
       </div>
     </div>
   )
@@ -540,41 +534,5 @@ export function usePartEditor(opts: Editor) {
         </button>
       </Modal>
     ) : null
-  return { inspector, dialog, set, edit }
-}
-export function ReviewChange({
-  before,
-  next,
-  apply,
-  close,
-}: {
-  before: Design
-  next: Design
-  apply: () => void
-  close: () => void
-}) {
-  const changes = affected(before, next)
-  const additions = next.parts.filter((p) => !before.parts.some((b) => b.id === p.id))
-  return (
-    <div className="review" role="dialog" aria-label="Review changes">
-      <h2>Review changes</h2>
-      <p>The drawings show the proposed layout.</p>
-      {changes.map((c) => (
-        <p key={c}>{c}</p>
-      ))}
-      {additions.map((p) => (
-        <p key={p.id}>
-          {p.id} · {p.name} · {[p.length, p.width, p.thickness].map((v) => format(v, next.unit)).join(' × ')}{' '}
-          · {p.material}
-        </p>
-      ))}
-      {!changes.length && !additions.length && <p>Attachments change. All positions stay the same.</p>}
-      <div className="row">
-        <button className="primary" onClick={apply}>
-          Apply changes
-        </button>
-        <button onClick={close}>Cancel</button>
-      </div>
-    </div>
-  )
+  return { inspector, turns, dialog, set }
 }

@@ -604,26 +604,6 @@ textarea {
     background: white;
   }
 }
-.reviewing .workspace,
-.app[data-review] header {
-  pointer-events: none;
-}
-.review {
-  padding: 22px;
-  overflow: auto;
-}
-.review p {
-  line-height: 1.6;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 10px;
-  overflow-wrap: anywhere;
-}
-.review .row {
-  position: sticky;
-  bottom: 0;
-  background: white;
-  padding: 8px 0;
-}
 .tools {
   display: grid;
   gap: 3px;
@@ -700,19 +680,6 @@ textarea {
   resize: vertical;
   margin-bottom: 16px;
   font-family: var(--mono);
-}
-@media (max-width: 740px) {
-  .review {
-    position: fixed;
-    inset: auto 0 0;
-    background: white;
-    max-height: 36vh;
-    box-shadow: 0 -3px 16px #1232;
-  }
-  .reviewing .workspace {
-    min-height: 350px;
-    height: 55vh;
-  }
 }
 .list {
   position: relative;
@@ -1109,5 +1076,181 @@ button.double-outline:disabled {
   }
   .app > header .site {
     max-width: 42px;
+  }
+}
+.editor-bar .project-info .dirty {
+  color: #945c12;
+}
+.align-panel {
+  position: relative;
+}
+.align-panel > button {
+  gap: 1px;
+}
+.align-panel .menu {
+  right: 0;
+  min-width: 192px;
+}
+.align-panel .menu button {
+  padding: 10px 9px;
+  gap: 12px;
+}
+.align-panel .menu button:nth-child(4) {
+  border-top: 1px solid var(--line);
+}
+.align-panel .menu svg {
+  color: var(--teal);
+}
+.bar .public-label {
+  white-space: nowrap;
+  flex: none;
+}
+.app > main aside .list {
+  max-height: clamp(100px, calc(100dvh - 590px), 43vh);
+  user-select: none;
+}
+.app > main aside:has(.readonly) .list {
+  max-height: 55vh;
+}
+.transform-dock {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding: 10px 15px 15px;
+  margin-top: auto;
+  background: #fff;
+  flex: none;
+}
+.turn-controls {
+  flex: 1;
+  min-width: 0;
+}
+.turn-controls .rotation-title {
+  margin: 0 0 6px;
+}
+.turn-controls h3 {
+  margin: 0;
+}
+.turns {
+  display: grid;
+  gap: 5px;
+}
+.turns > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.turns .axis-label {
+  margin: 0;
+  font-size: 11px;
+}
+.turns .turn-pair {
+  flex: 0 0 50%;
+  max-width: 155px;
+}
+.turns .turn-pair button {
+  padding: 5px 1px;
+  min-width: 35px;
+}
+.move-pad {
+  width: 94px;
+  flex: none;
+  text-align: center;
+}
+.move-pad svg {
+  display: block;
+  width: 100%;
+  touch-action: none;
+  user-select: none;
+}
+.move-pad small {
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.transform-dock > .meta {
+  line-height: 2;
+  color: var(--dim);
+  font-size: 12px;
+}
+.inspector {
+  padding: 13px 16px;
+}
+.inspector h3 {
+  margin: 12px 0 8px;
+}
+.inspector .tools {
+  margin-top: 10px;
+}
+.app .inspector .meta {
+  font-size: 12px;
+}
+@container (max-width:1000px) {
+  .editor-bar .project-info {
+    display: block;
+  }
+  .editor-bar .project-info .saved,
+  .editor-bar .project-info .public-label {
+    display: flex;
+    margin-top: 2px;
+    padding: 0 0 0 6px;
+    font-size: 10.5px;
+    border: 0;
+    gap: 4px;
+  }
+  .editor-bar .project {
+    max-width: 100%;
+    font-size: 14px;
+  }
+}
+@media (max-width: 740px) {
+  .app > main aside .list {
+    max-height: 195px;
+  }
+  .transform-dock {
+    gap: 18px;
+  }
+  .app > header {
+    height: auto;
+    min-height: 56px;
+    padding-block: 6px;
+  }
+}
+@media (max-width: 540px) {
+  .app > header button.double-outline svg {
+    display: none;
+  }
+  .app > header button.double-outline {
+    padding: 5px;
+  }
+  .app > header button {
+    padding: 5px;
+  }
+  .app > header .user {
+    display: none;
+  }
+  .app > header {
+    gap: 4px;
+  }
+}
+@media (max-width: 375px) {
+  .app > header .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .editor-bar .project-info .saved {
+    font-size: 9px;
+    white-space: normal;
+  }
+  .editor-bar .project-info .public-label {
+    font-size: 10px;
+  }
+  .edit-controls .align-panel button {
+    padding-inline: 4px;
+  }
+  .edit-controls .align-panel > button svg:last-child {
+    display: none;
   }
 }

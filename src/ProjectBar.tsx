@@ -1,5 +1,19 @@
 import { useState, useEffect, type ReactNode } from 'react'
-import { Undo2, Redo2, Printer, Download, LogOut, X, ArrowUpRight, Pencil, RefreshCw } from 'lucide-react'
+import { HeartButton, VisibilityDialog } from './GalleryActions'
+import {
+  Save,
+  Files,
+  Globe2,
+  Undo2,
+  Redo2,
+  Printer,
+  Download,
+  LogOut,
+  X,
+  ArrowUpRight,
+  Pencil,
+  RefreshCw,
+} from 'lucide-react'
 import type { Projects } from './projects'
 import type { PaperProps } from './model'
 import { Paper } from './paper'
@@ -50,7 +64,10 @@ export function Account({ project: p }: { project: Projects }) {
   ) : null
 }
 
-export function useProjectBar(p: Projects, blocked: boolean) {
+export function useProjectBar(p: Projects, blocked: boolean, alignment?: ReactNode) {
+  const [withdraw, setWithdraw] = useState(false)
+  const readOnly = !!p.doc.public
+  const modal = !!p.leaving || withdraw
   const [printing, print] = useState(false)
   const [name, rename] = useState<string | null>(null)
   const [sheets, choose] = useState<PaperProps['sheets']>('both')
@@ -67,7 +84,8 @@ export function useProjectBar(p: Projects, blocked: boolean) {
         close()
         return
       }
-      if (blocked || !p.ready || p.busy || printing || (!e.ctrlKey && !e.metaKey)) return
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') e.preventDefault()
+      if (blocked || modal || !p.ready || p.busy || printing || (!e.ctrlKey && !e.metaKey)) return
       const key = e.key.toLowerCase()
       if ((key === 'p' || key === 's') && e.target instanceof HTMLInputElement) {
         e.preventDefault()
@@ -83,6 +101,7 @@ export function useProjectBar(p: Projects, blocked: boolean) {
         return
       }
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      if (readOnly) return
       if (key === 's') {
         e.preventDefault()
         void p.flush()
@@ -101,15 +120,17 @@ export function useProjectBar(p: Projects, blocked: boolean) {
     return () => window.removeEventListener('keydown', keys)
   })
   const controls = (
-    <div className="project-controls" inert={blocked}>
+    <div className="project-controls" inert={blocked || modal || printing}>
       <div className="project-info">
         <div className="project">
           {name === null ? (
             <>
               <span title={title}>{title}</span>
-              <button title="Rename project" aria-label="Rename project" onClick={() => rename(title)}>
-                <Pencil size={14} />
-              </button>
+              {!readOnly && (
+                <button title="Rename project" aria-label="Rename project" onClick={() => rename(title)}>
+                  <Pencil size={14} />
+                </button>
+              )}
             </>
           ) : (
             <input
@@ -128,39 +149,68 @@ export function useProjectBar(p: Projects, blocked: boolean) {
             />
           )}
         </div>
-        <small className="saved" role="status">
-          {p.saveError
-            ? 'Unsaved'
-            : p.saving || p.dirty
+        {readOnly ? (
+          <span className="public-label">
+            <Globe2 size={13} />
+            Public · View only
+          </span>
+        ) : (
+          <small className={'saved' + (p.dirty ? ' dirty' : '')} role="status">
+            {p.saving
               ? 'Saving…'
-              : 'Rev ' + rev + ' · ' + (p.account ? 'Saved' : 'On this device')}
-        </small>
+              : p.dirty
+                ? 'Unsaved · Press Ctrl+S'
+                : 'Rev ' + rev + ' · ' + (p.account ? 'Saved' : 'On this device')}
+          </small>
+        )}
       </div>
       <div className="edit-controls">
-        <button title="Undo" disabled={!p.canUndo} onClick={p.undo}>
-          <Undo2 />
-        </button>
-        <button title="Redo" disabled={!p.canRedo} onClick={p.redo}>
-          <Redo2 />
-        </button>
-        <i />
-        <div className="switch">
-          {(['in', 'mm'] as const).map((u) => (
-            <button
-              key={u}
-              className={unit === u ? 'on' : ''}
-              onClick={() => p.commit({ ...p.design, unit: u })}
-            >
-              {u}
+        {readOnly ? (
+          <>
+            <HeartButton item={p.doc} p={p} />
+            {p.doc.mine ? (
+              <button onClick={() => setWithdraw(true)}>Make private</button>
+            ) : (
+              <button
+                title="Make a private copy"
+                onClick={() =>
+                  void p.create({ ...p.design, title: p.design.title.slice(0, 153) + ' (copy)' })
+                }
+              >
+                <Files />
+                Copy
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <button title="Undo" disabled={!p.canUndo} onClick={p.undo}>
+              <Undo2 />
             </button>
-          ))}
-        </div>
+            <button title="Redo" disabled={!p.canRedo} onClick={p.redo}>
+              <Redo2 />
+            </button>
+            {alignment}
+            <i />
+            <div className="switch">
+              {(['in', 'mm'] as const).map((u) => (
+                <button
+                  key={u}
+                  className={unit === u ? 'on' : ''}
+                  onClick={() => p.commit({ ...p.design, unit: u })}
+                >
+                  {u}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </div>
   )
   const header = (
     <>
-      <header inert={blocked}>
+      <header inert={blocked || modal || printing}>
         <div className="brand">
           <img src="/mark.svg" alt="" width={32} />
           Crosscut
@@ -168,7 +218,7 @@ export function useProjectBar(p: Projects, blocked: boolean) {
         <span className="home-rule" />
         <a
           className="home-link"
-          href="/"
+          href={readOnly ? '/#public' : '/'}
           onClick={(e) => {
             if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
             e.preventDefault()
@@ -179,6 +229,18 @@ export function useProjectBar(p: Projects, blocked: boolean) {
         </a>
         <div className="spacer" />
         <Account project={p} />
+        {!readOnly && (
+          <button
+            className="double-outline save-action"
+            title="Save project (Ctrl+S)"
+            aria-keyshortcuts="Control+S Meta+S"
+            disabled={p.saving}
+            onClick={() => void p.flush()}
+          >
+            <Save />
+            Save
+          </button>
+        )}
         <button
           disabled={!p.design.parts.length}
           title="Print drawings"
@@ -189,6 +251,25 @@ export function useProjectBar(p: Projects, blocked: boolean) {
           Print
         </button>
       </header>
+      {withdraw && <VisibilityDialog p={p} item={p.doc} close={() => setWithdraw(false)} />}
+      {p.leaving && (
+        <Modal title="Save changes?" close={() => p.leave('')}>
+          <p>
+            Save changes to <b>{p.design.title}</b> before leaving?
+          </p>
+          <div className="row dialog-actions">
+            <button autoFocus onClick={() => p.leave('')}>
+              Cancel
+            </button>
+            <button className="danger" disabled={p.saving} onClick={() => p.navigate(p.leaving, 'discard')}>
+              Discard changes
+            </button>
+            <button className="primary" disabled={p.saving} onClick={() => p.navigate(p.leaving, 'save')}>
+              Save
+            </button>
+          </div>
+        </Modal>
+      )}
       {p.saveError && (
         <div className="save-failure" role="alert">
           <span>{p.saveError}</span>
@@ -233,5 +314,5 @@ export function useProjectBar(p: Projects, blocked: boolean) {
       )}
     </>
   )
-  return { controls, header, menuOpen: printing || name !== null }
+  return { controls, header, modal: modal || printing, menuOpen: modal || printing || name !== null }
 }
