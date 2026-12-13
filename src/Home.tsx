@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { designPrompt, exampleJSON } from './designPrompt'
 import { ArrowUpRight, Box, Clock3, Ellipsis, Files, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Projection } from './drawing'
 import { example } from './design'
@@ -21,10 +22,20 @@ export function Home({project:p,opened}:{project:Projects;opened?:()=>void}) {
   const [menu,setMenu]=useState('')
   const [dialog,setDialog]=useState<Action|null>(null)
   const [name,setName]=useState('')
-  const close=()=>{setDialog(null);setMenu('')}
+  const [json,setJson]=useState('')
+  const [invalid,setInvalid]=useState('')
+  const [prompt,setPrompt]=useState<''|'copied'|'manual'>('')
+  const [checking,setChecking]=useState(false)
+  const close=()=>{if(!checking){setDialog(null);setMenu('')}}
+  async function copyPrompt(){
+    try {await navigator.clipboard.writeText(designPrompt);setPrompt('copied')}
+    catch {setPrompt('manual')}
+  }
+  function editJSON(text:string){setJson(text);setInvalid('')}
   function show(action:Action){
     setMenu('')
-    setName(action.type==='New project'?'Untitled project':action.type==='Save a copy'?action.item.title.slice(0,153)+' (copy)':action.item.title)
+    editJSON('');setPrompt('')
+    setName(action.type==='New project'?'':action.type==='Save a copy'?action.item.title.slice(0,153)+' (copy)':action.item.title)
     setDialog(action)
   }
   async function enter(action:Promise<boolean>){
@@ -34,7 +45,17 @@ export function Home({project:p,opened}:{project:Projects;opened?:()=>void}) {
     if(!dialog)return
     const title=name.trim()
     switch(dialog.type){
-      case 'New project': return enter(p.create({title,unit:'in',parts:[]}))
+      case 'New project': {
+        if(!json.trim())return enter(p.create({title:title||'Untitled project',unit:'in',parts:[]}))
+        setChecking(true)
+        try {
+          const {parseDesignJson}=await import('./designJson')
+          const candidate=parseDesignJson(json,title)
+          await enter(p.create(candidate))
+        } catch (e) {setInvalid((e as Error).message)}
+        finally {setChecking(false)}
+        return
+      }
       case 'Save a copy': return enter(p.create({...dialog.item.design,title}))
       case 'Delete': if(await p.remove(dialog.item))close();return
       case 'Rename': if(await p.rename(dialog.item,title))close();return
@@ -85,10 +106,32 @@ export function Home({project:p,opened}:{project:Projects;opened?:()=>void}) {
     {dialog&&<Modal title={dialog.type==='Delete'?'Delete project?':dialog.type} close={close}>
       <form onSubmit={e=>{e.preventDefault();void submit()}}>
         {dialog.type==='Delete'?<p>This permanently deletes <b>{dialog.item.title}</b>{p.account?' and all its revisions':''}. This cannot be undone.</p>
-        :<label>Project name<input className="control" value={name} onChange={e=>setName(e.target.value)} required autoFocus onFocus={e=>e.target.select()} maxLength={160}/></label>}
+        :<label>Project name<input className="control" value={name} onChange={e=>setName(e.target.value)} required={dialog.type!=='New project'} placeholder={json.trim()?'Use the JSON title':'Untitled project'} autoFocus onFocus={e=>e.target.select()} maxLength={160}/></label>}
+        {dialog.type==='New project'&&<div className="design-import">
+          <div className="row">
+            <label htmlFor="design-json">Design JSON <small>(optional)</small></label>
+            <div className="spacer"/>
+            <a href="/design-v1.schema.json" target="_blank" rel="noreferrer">v1 schema <ArrowUpRight size={13}/></a>
+          </div>
+          <textarea id="design-json" rows={6} spellCheck={false} autoCapitalize="off" autoCorrect="off"
+            aria-invalid={!!invalid} aria-describedby={invalid?'json-error':undefined}
+            value={json} onChange={e=>editJSON(e.target.value)} placeholder="Paste a design or leave blank to start empty."/>
+          {invalid&&<p id="json-error" role="alert">{invalid}</p>}
+          <div className="row">
+            <button type="button" onClick={copyPrompt} title="Copy instructions and an example for your AI assistant">
+              <Files/>{prompt==='copied'?'Prompt copied':'Copy AI prompt'}
+            </button>
+            <div className="spacer"/>
+            {json.trim()?<a href="/design-v1.example.json" target="_blank" rel="noreferrer">View example <ArrowUpRight size={13}/></a>
+              :<button type="button" onClick={()=>editJSON(exampleJSON)}>Use example</button>}
+          </div>
+          {prompt==='manual'&&<label>Copy this prompt manually
+            <textarea readOnly rows={4} value={designPrompt} autoFocus onFocus={e=>e.target.select()}/>
+          </label>}
+        </div>}
         <div className="row dialog-actions">
           <button type="button" autoFocus={dialog.type==='Delete'} onClick={close}>Cancel</button>
-          <button type="submit" className={dialog.type==='Delete'?'primary danger':'primary'} disabled={!name.trim()||p.busy}>
+          <button type="submit" className={dialog.type==='Delete'?'primary danger':'primary'} disabled={(!name.trim()&&dialog.type!=='New project')||p.busy||checking}>
             {dialog.type==='New project'?'Create project':dialog.type}
           </button>
         </div>

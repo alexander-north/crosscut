@@ -1,0 +1,42 @@
+# Crosscut design JSON v1
+
+In **Projects → New project**, paste one JSON object below the name. A typed name overrides the optional JSON title. Leave the JSON field empty to start blank. A validation error keeps the text available for correction and creates nothing.
+
+**Copy AI prompt** copies the format, placement rules and a complete example. Paste the prompt into your preferred assistant, add the project description, then paste only the resulting JSON into Crosscut. Crosscut sends no request to an AI service. **Use example** fills the text area directly.
+
+- [Version 1 JSON Schema](public/design-v1.schema.json) defines the accepted fields.
+- [Wall shelf example](public/design-v1.example.json) includes forward references, center alignment, brackets and a reference wall.
+
+## Minimal example
+
+```json
+{
+  "version": 1,
+  "unit": "in",
+  "title": "Shelf",
+  "parts": [
+    {"id": "back", "length": 30, "width": 6, "thickness": "3/4"},
+    {
+      "id": "shelf",
+      "length": 28, "width": "4 1/2", "thickness": "3/4",
+      "orientation": "xzy", "y": 3,
+      "anchors": {
+        "x": {"target": "back", "from": 0.5, "to": 0.5},
+        "z": {"target": "back", "to": 1}
+      }
+    }
+  ]
+}
+```
+
+## Measurements and placement
+
+Use `in` or `mm` for the project unit. Numbers and fractions such as `"3 1/2"` use that unit. Explicit suffixes such as `"3/4 in"`, `"20 mm"` and `"2 cm"` override it. Inputs follow the editor grid of 1/16 inch or 1 mm. Board dimensions must remain positive after rounding. Use 1 to 500 parts, each with a unique case-sensitive string ID of 1–32 ASCII letters, digits, hyphens or underscores, starting with a letter or digit.
+
+Each board or reference takes actual `length`, `width` and `thickness`. Its `orientation` maps these three dimensions to the world axes in that order. The default is `xyz`. Use `xzy` for a flat shelf spanning left to right. X increases right, Y up and Z toward the front.
+
+Each axis can have a minimum-corner coordinate such as `"x": -2`, or an anchor. Omitted coordinates default to zero. Anchors align the moving part’s `from` edge with the target’s `to` edge and then add the signed `offset`. Edge values are 0 for minimum, 0.5 for center and 1 for maximum. All three optional values default to zero. Targets may appear later in the array. Every target must exist and the complete dependency graph must be acyclic.
+
+The default `kind` is `board`. Use `reference` to keep existing objects off the shopping list. For `hardware`, specify `hardware` as `screw`, `nail`, `c-clamp`, `l-bracket`, `c-bracket` or `strap`. Omitted dimensions use the [hardware preset](src/hardware/README.md). Use width for screw and nail head diameter. Use thickness for straps. All parts accept optional `name` and `material`.
+
+The importer checks the schema, measurement ranges, hardware geometry, ID uniqueness, target references and placement before saving. Check dimensions and fit in the editor before building.
