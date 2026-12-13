@@ -21,7 +21,7 @@ test('fixed orthographic extent follows actual board orientation', () => {
 })
 
 test('a measured drag keeps the hidden coordinate exactly and uses the correct signs', () => {
-  const start = { x:1/3,y:2/3,z:-1/3 }
+  const start = { x:1/4,y:3/4,z:-1/8 }
   const expected: Record<View, Point> = {
     Top:{ x:start.x+3, y:start.y, z:start.z+2 },
     Underside:{ x:start.x+3, y:start.y, z:start.z-2 },
@@ -40,11 +40,13 @@ test('a measured drag keeps the hidden coordinate exactly and uses the correct s
   }
 })
 
-test('snapping rounds delta in the displayed unit without quantizing the stored origin', () => {
+test('snapping rounds changed coordinates to absolute grid lines in the displayed unit', () => {
   const p = {x:1/3,y:1/7,z:0}
   assert.deepEqual(dragged(p,'Top','mm',1.2/25.4,-1.75/25.4),
-    {x:p.x+1/25.4,y:p.y,z:-2/25.4})
-  assert.deepEqual(dragged(p,'Top','in',1/32,-1/32),{x:p.x+1/16,y:p.y,z:-1/16})
+    {x:10/25.4,y:p.y,z:-2/25.4})
+  assert.deepEqual(dragged(p,'Top','in',1/32,-1/32),{x:6/16,y:p.y,z:-1/16})
+  assert.deepEqual(dragged(p,'Top','in',0,-1/32),{x:p.x,y:p.y,z:-1/16})
+  assert.deepEqual(dragged(p,'Side','mm',0,-2/25.4),{x:p.x,y:6/25.4,z:0})
 })
 
 test('painter order and printable leaders follow visibility, independent of input order', () => {
