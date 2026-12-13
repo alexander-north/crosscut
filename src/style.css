@@ -278,6 +278,23 @@ footer span {
   color: var(--teal);
   font-weight: 550;
 }
+.magnet-tip {
+  order: 1;
+  flex: none;
+  font-size: inherit;
+  margin-left: 12px;
+}
+@container (max-width: 665px) {
+  footer:has(.magnet-tip) {
+    height: auto;
+    flex-wrap: wrap;
+    padding-block: 7px;
+  }
+  .magnet-tip {
+    width: 100%;
+    margin-left: 0;
+  }
+}
 aside {
   border-left: 1px solid var(--line);
   overflow: auto;

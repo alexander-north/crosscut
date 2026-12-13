@@ -131,7 +131,9 @@ export function useWorkspace(parts: Part[], projectId: string, readOnly = false)
             aria-pressed={magnetic}
             className={magnetic ? 'active' : ''}
             title={
-              magnetic ? 'Magnet on · Drag to a touching surface' : 'Magnet off · Drag freely on the grid'
+              magnetic
+                ? 'Magnet on · Snaps to axis-aligned bounding boxes. Angled faces may leave gaps.'
+                : 'Magnet off · Drag freely on the grid'
             }
             onClick={() => {
               lock(!magnetic)

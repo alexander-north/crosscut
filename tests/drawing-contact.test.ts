@@ -2,13 +2,28 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { contact, contactTargets } from '../src/drawing/contact'
 import { example } from '../src/design'
-import type { Part } from '../src/model'
+import { isAngled, type Part } from '../src/model'
 
 const cube: Part = {
   id:'A', name:'Block', kind:'board', material:'Pine', x:0, y:0, z:0,
   length:1, width:1, thickness:1, orientation:'xyz',
 }
 const next = {...cube,id:'B',x:4}
+
+test('a 45° snap can touch only the bounding box, while square turns need no warning', () => {
+  const angled: Part = {...cube, rotation:['z']}
+  const target = {...next, y:1.125}
+  const position = contact(angled,{x:2,y:0,z:0},contactTargets(angled,[angled,target]),'in')
+  assert.ok(position)
+  assert.equal(position.x + Math.SQRT2, target.x)
+  // The rightmost tip is below the target, even though the boxes meet.
+  assert.ok(position.y + Math.SQRT1_2 < target.y)
+  assert.equal(isAngled(angled), true)
+  assert.equal(isAngled(cube), false)
+  assert.equal(isAngled({...cube,rotation:['z','z']}), false)
+  assert.equal(isAngled({...cube,rotation:['x','z','-z','-x']}), false)
+  assert.equal(isAngled({...cube,rotation:['x','z']}), true)
+})
 
 test('magnetic placement chooses nearest face without moving hidden or unchanged coordinates', () => {
   const targets = contactTargets(cube,[cube,next])
