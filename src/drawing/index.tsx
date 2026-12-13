@@ -2,13 +2,17 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { format } from '../units'
 import { anchors, axes, boxes, extent } from './geometry'
 import { useDrag, type Props } from './useDrag'
+import { usePan } from './usePan'
 
 const accent = '#087b71'
 
-function Dimension({from, to, at, start, vertical, text, color}: {
-  from:number; to:number; at:number; start:number; vertical?:boolean; text:string; color:string
+function Dimension({from, to, at, start, vertical, text, color, limit}: {
+  from:number; to:number; at:number; start:number; vertical?:boolean; text:string; color:string; limit?:number
 }) {
-  const mid = (from + to) / 2
+  const space = text.length*3.65+6
+  const mid = limit ? Math.min((vertical ? 0 : limit)-space,
+    Math.max((vertical ? -limit : 0)+space,(from+to)/2)) : (from+to)/2
+  if (limit && (from > (vertical ? 0 : limit) || to < (vertical ? -limit : 0))) return null
   const short = to-from < text.length * 7.5 + 15
   return <g transform={vertical ? 'rotate(-90)' : undefined} pointerEvents="none">
     <path d={`M${from},${start+4}V${at+5} M${to},${start+4}V${at+5} M${from},${at}H${to}`}
@@ -22,7 +26,8 @@ function Dimension({from, to, at, start, vertical, text, color}: {
 }
 
 export function Projection(props: Props) {
-  const {parts, view, selected, onSelect, unit, print} = props
+  const {parts, view, selected, onSelect, unit, print, thumbnail} = props
+  const zoom = print || thumbnail ? 1 : props.zoom ?? 1
   const {enabled, start, preview, events} = useDrag(props)
   const ref = useRef<SVGSVGElement>(null)
   const [[w,h], resize] = useState([480,300])
@@ -37,23 +42,32 @@ export function Projection(props: Props) {
   const objects = boxes(showing, view)
   const box = preview?.frame ?? extent(objects)
   const width = box.right - box.left, height = box.bottom - box.top
-  const dim = view !== 'Three-quarter'
+  const dim = !thumbnail && view !== 'Three-quarter'
   const labels = print && (!dim || view === 'Front' || view === 'Back') ? anchors(objects,Math.floor((w-30)/36)) : []
   const head = labels.length ? 20 : 0
   const margin = dim ? 28 : 0
-  const scale = parts.length ? Math.min(Math.max(1,w - 44 - margin) / width,
-    Math.max(1,h - 44 - margin - head) / height) : 1
-  const x = (v:number) => (v - box.left) * scale + (w - width * scale - margin) / 2
-  const y = (v:number) => (v - box.top) * scale + (h - height * scale - margin + head) / 2
-  const current = !print && objects.find(b => b.part.id === selected)
+  const pad = thumbnail ? 8 : 44
+  const scale = parts.length ? zoom * Math.min(Math.max(1,w - pad - margin) / width,
+    Math.max(1,h - pad - margin - head) / height) : 1
+  const pan = usePan(view, zoom, width*scale, height*scale, w,h)
+  const x = (v:number) => (v - box.left) * scale + (w - width * scale - margin) / 2 + pan.x
+  const y = (v:number) => (v - box.top) * scale + (h - height * scale - margin + head) / 2 + pan.y
+  const current = !print && !thumbnail && objects.find(b => b.part.id === selected)
   const solids = objects.filter(b => b.part.kind !== 'reference')
   const measure = current || (solids.length ? extent(solids) : box)
   const color = current ? accent : print ? '#111' : '#495254'
 
-  return <svg ref={ref} width="100%" height="100%" viewBox={`0 0 ${w} ${h}`} {...events}
-    aria-label={view + ' view'} style={{display:'block', userSelect:'none', cursor: preview ? 'grabbing' : undefined}}>
+  return <svg ref={ref} width="100%" height="100%" viewBox={`0 0 ${w} ${h}`}
+    onPointerDown={pan.start}
+    onPointerMove={e=>{pan.move(e); events.onPointerMove(e)}}
+    onPointerUp={e=>{pan.end(e); events.onPointerUp(e)}}
+    onPointerCancel={e=>{pan.end(e); events.onPointerCancel(e)}}
+    onLostPointerCapture={e=>{pan.end(e); events.onLostPointerCapture(e)}}
+    aria-label={view + ' view'} style={{display:'block', userSelect:'none',
+      pointerEvents:thumbnail?'none':undefined, touchAction:pan.enabled?'none':undefined,
+      cursor: preview || pan.active ? 'grabbing' : pan.enabled ? 'grab' : undefined}}>
     {objects.map(({part, faces}) => {
-      const active = !print && part.id === selected
+      const active = !print && !thumbnail && part.id === selected
       const reference = part.kind === 'reference'
       return <g key={part.id} stroke={active ? accent : reference ? '#737a7a' : '#192023'}
         strokeWidth={active ? 1.7 : 1.1} strokeLinejoin="round" strokeDasharray={reference ? '5 4' : undefined}
@@ -84,14 +98,16 @@ export function Projection(props: Props) {
     })}
     {dim && parts.length > 0 && <>
       <Dimension from={x(measure.left)} to={x(measure.right)} start={y(measure.bottom)}
-        at={y(box.bottom)+22} color={color} text={format(measure.right-measure.left,unit)}/>
+        at={pan.enabled ? Math.min(h-23,Math.max(12,y(box.bottom)+22)) : y(box.bottom)+22}
+        limit={pan.enabled ? w : undefined} color={color} text={format(measure.right-measure.left,unit)}/>
       <Dimension vertical from={-y(measure.bottom)} to={-y(measure.top)} start={x(measure.right)}
-        at={x(box.right)+22} color={color} text={format(measure.bottom-measure.top,unit)}/>
+        at={pan.enabled ? Math.min(w-23,Math.max(12,x(box.right)+22)) : x(box.right)+22}
+        limit={pan.enabled ? h : undefined} color={color} text={format(measure.bottom-measure.top,unit)}/>
     </>}
-    {preview?.position && <text x={w/2} y={14} textAnchor="middle" fontSize="12"
+    {(preview?.position || preview?.blocked) && <text x={w/2} y={14} textAnchor="middle" fontSize="12"
       fontFamily="'IBM Plex Mono', monospace" fill={accent} stroke="white"
       strokeWidth="5" paintOrder="stroke" pointerEvents="none">
-      {axes.filter(a => preview.position![a] !== preview.part[a])
+      {preview.blocked ? 'No reachable surface' : axes.filter(a => preview.position![a] !== preview.part[a])
         .map(a => a.toUpperCase()+' '+format(preview.position![a]-preview.part[a],unit)).join('  ·  ')}
     </text>}
   </svg>
