@@ -3,6 +3,7 @@ import { Projection } from '../drawing'
 import type { Design, PaperProps, Unit, View } from '../model'
 import { format } from '../units'
 import { groupParts, paginate, type Row } from './rows'
+import { hardwareFields, hardwareName } from '../hardware/presets'
 import './paper.css'
 
 type DocumentInfo = Pick<PaperProps, 'design' | 'revision'>
@@ -40,7 +41,8 @@ function Sheet({ design, revision, number, index = 1, count = 1, children }: Doc
       <div className="cc-face">{children}</div>
       <div className="cc-key">
         <span>Schematic · Written dimensions govern</span>
-        {design.parts.some(part => part.kind === 'reference') && <span>Reference only</span>}
+        <span>≈ Rounded to {design.unit === 'in' ? '1/16″' : '1 mm'}</span>
+        {design.parts.some(part => part.kind === 'reference') && <span className="cc-ref">Reference only</span>}
         <strong>Crosscut</strong>
       </div>
       <div className="cc-block">
@@ -59,18 +61,27 @@ function Schedule({ rows, unit, hardware }: { rows: Row[]; unit: Unit; hardware:
   if (!rows.length) return null
   return <div className="cc-schedule">
     <h3>{hardware ? 'Hardware' : 'Boards'}
-      <span>{hardware ? 'Existing · Schematic bounds' : 'Actual dimensions'}</span>
+      <span>{hardware ? 'Existing · Overall dimensions' : 'Actual dimensions'}</span>
     </h3>
-    <table>
+    <table className={hardware ? 'cc-hardware' : undefined}>
       <thead><tr>
         <th>Part IDs</th><th>Name</th><th>Material</th>
-        <th>Thickness</th><th>Width</th><th>Length</th><th>Qty</th>
+        {hardware ? <th>Measurements</th> : <><th>Thickness</th><th>Width</th><th>Length</th></>}
+        <th>Qty</th>
       </tr></thead>
       <tbody>{rows.map(({ ids, names, part }) => <tr key={part.id}>
-        <td>{ids.join(', ')}</td><td>{names.join(', ')}</td><td>{part.material}</td>
-        <td>{format(part.thickness, unit)}</td>
-        <td>{format(part.width, unit)}</td>
-        <td>{format(part.length, unit)}</td>
+        <td>{ids.join(', ')}</td>
+        <td>{names.join(', ')}{hardware && !names.includes(hardwareName(part)) && ' · '+hardwareName(part)}</td>
+        <td>{part.material}</td>
+        {hardware
+          ? <td>{hardwareFields(part).map(({key,label,value}) => <span key={key}>
+              {label}{key === 'gauge' && part.gauge == null ? ' (est.)' : ''} <b>{format(value, unit)}</b>
+            </span>)}</td>
+          : <>
+            <td>{format(part.thickness, unit)}</td>
+            <td>{format(part.width, unit)}</td>
+            <td>{format(part.length, unit)}</td>
+          </>}
         <td>{ids.length}</td>
       </tr>)}</tbody>
     </table>
