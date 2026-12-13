@@ -5,6 +5,8 @@ import { useDrag, type Props } from './useDrag'
 import { usePan } from './usePan'
 import { Graphite, Hatch } from './Graphite'
 import { HardwareShape } from '../hardware/shape'
+import { AxisHandles } from './AxisHandles'
+import { drawingBounds, HiddenLines } from './HiddenLines'
 
 const accent = '#087b71'
 
@@ -31,7 +33,7 @@ export function Projection(props: Props) {
   const {parts, view, selected, onSelect, unit, print, thumbnail} = props
   const hatch = useId()
   const zoom = print || thumbnail ? 1 : props.zoom ?? 1
-  const {enabled, start, preview, events} = useDrag(props)
+  const {enabled, handles, start, preview, events} = useDrag(props)
   const ref = useRef<SVGSVGElement>(null)
   const [[w,h], resize] = useState([480,300])
   useLayoutEffect(() => {
@@ -43,7 +45,8 @@ export function Projection(props: Props) {
   }, [])
   const showing = preview ? parts.map(p => p.id === preview.part.id ? {...p,...preview.position} : p) : parts
   const objects = boxes(showing, view)
-  const box = preview?.frame ?? extent(objects)
+  const hidden = !print && !thumbnail && props.hiddenParts?.length ? boxes(props.hiddenParts,view) : []
+  const box = preview?.frame ?? drawingBounds(objects,hidden)
   const width = box.right - box.left, height = box.bottom - box.top
   const dim = !thumbnail && view !== 'Three-quarter'
   // Imported designs can have descriptive IDs. Reserve actual text width for each leader.
@@ -55,7 +58,7 @@ export function Projection(props: Props) {
   const head = labels.length ? 20 : 0
   const margin = dim ? 28 : 0
   const pad = thumbnail ? 40 : 44
-  const scale = parts.length ? zoom * Math.min(Math.max(1,w - pad - margin) / width,
+  const scale = parts.length || hidden.length ? zoom * Math.min(Math.max(1,w - pad - margin) / width,
     Math.max(1,h - pad - margin - head) / height) : 1
   const pan = usePan(view, zoom, width*scale, height*scale, w,h)
   const x = (v:number) => (v - box.left) * scale + (w - width * scale - margin) / 2 + pan.x
@@ -95,6 +98,7 @@ export function Projection(props: Props) {
             print || axis === 'y' ? '#fff' : axis === 'x' ? '#e9ebeb' : '#f9fafa'}/>)}
       </g>
     })}
+    {hidden.length > 0 && <HiddenLines objects={hidden} view={view} x={x} y={y} scale={scale}/>}
     {current && current.part.kind === 'board' && current.faces.map(({axis,points}) =>
       <polygon key={axis} pointerEvents="none" fill="none" stroke={accent} strokeWidth="1.1"
         strokeLinejoin="round" strokeDasharray="4 4"
@@ -119,6 +123,11 @@ export function Projection(props: Props) {
         at={pan.enabled ? Math.min(w-23,Math.max(12,x(box.right)+22)) : x(box.right)+22}
         limit={pan.enabled ? h : undefined} color={color} text={format(measure.bottom-measure.top,unit)}/>
     </>}
+    {handles && current && x(current.right) >= 0 && x(current.left) <= w &&
+      y(current.bottom) >= 0 && y(current.top) <= h &&
+      <AxisHandles x={x((current.left+current.right)/2)} y={y((current.top+current.bottom)/2)}
+        width={w} height={h} active={preview?.axis}
+        start={(e,axis)=>start(e,current.part,scale,box,axis)}/>}
     {(preview?.position || preview?.blocked) && <text x={w/2} y={14} textAnchor="middle" fontSize="12"
       fontFamily="'IBM Plex Mono', monospace" fill={accent} stroke="white"
       strokeWidth="5" paintOrder="stroke" pointerEvents="none">
