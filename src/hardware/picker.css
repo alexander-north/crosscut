@@ -1,0 +1,26 @@
+.hardware-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.hardware-picker button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 2px 7px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 530;
+  white-space: normal;
+  line-height: 1.1;
+}
+.hardware-picker button[aria-pressed="true"] {
+  color: var(--teal);
+  border-color: currentColor;
+  background: #effaf7;
+}
+.hardware-picker svg {
+  display: block;
+  width: min(84px, 100%);
+  height: 50px;
+}
