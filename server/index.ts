@@ -233,7 +233,7 @@ app.get('/api/projects', async c => {
     // Bound thumbnail responses to a page of current designs, never old revisions.
     const { results } = await c.env.DB.prepare(`
       SELECT id, title, MAX(revision) AS revision, updated_at AS updatedAt, document
-      FROM revisions WHERE owner_id = ? GROUP BY id ORDER BY updated_at DESC, id
+      FROM revisions WHERE owner_id = ? AND NOT EXISTS (SELECT 1 FROM publications p WHERE p.id=revisions.id) GROUP BY id ORDER BY updated_at DESC, id
       LIMIT 13 OFFSET ?
     `).bind(c.get('user').id, offset.data).all<{ id: string; title: string; revision: number; updatedAt: string; document: string }>()
     return c.json({ projects: results.slice(0, 12).map(({ document, ...info }) => ({
@@ -244,7 +244,7 @@ app.get('/api/projects', async c => {
   // row. The primary key guarantees there is exactly one latest revision.
   const { results } = await c.env.DB.prepare(`
     SELECT id, title, MAX(revision) AS revision, updated_at AS updatedAt
-    FROM revisions WHERE owner_id = ? GROUP BY id ORDER BY updated_at DESC, id
+    FROM revisions WHERE owner_id = ? AND NOT EXISTS (SELECT 1 FROM publications p WHERE p.id=revisions.id) GROUP BY id ORDER BY updated_at DESC, id
   `).bind(c.get('user').id).all()
   return c.json({ projects: results })
 })
@@ -254,7 +254,7 @@ const missing = { error: 'Project not found.' }
 app.get('/api/projects/:id', async c => {
   const row = await c.env.DB.prepare(`
     SELECT id, title, revision, updated_at AS updatedAt, document
-    FROM revisions WHERE owner_id = ? AND id = ? ORDER BY revision DESC LIMIT 1
+    FROM revisions WHERE owner_id = ? AND id = ? AND NOT EXISTS (SELECT 1 FROM publications p WHERE p.id=revisions.id) ORDER BY revision DESC LIMIT 1
   `).bind(c.get('user').id, c.req.param('id')).first<{
     id: string; title: string; revision: number; updatedAt: string; document: string
   }>()
@@ -295,7 +295,8 @@ app.put('/api/projects/:id', async c => {
     INSERT INTO revisions (owner_id, id, revision, title, updated_at, document)
     SELECT ?, ?, ?, ?, ?, ?
     WHERE (SELECT MAX(revision) FROM revisions WHERE owner_id = ? AND id = ?) = ?
-  `).bind(owner, id, revision + 1, design.title, updatedAt, JSON.stringify(design), owner, id, revision).run()
+      AND NOT EXISTS (SELECT 1 FROM publications WHERE id=?)
+  `).bind(owner, id, revision + 1, design.title, updatedAt, JSON.stringify(design), owner, id, revision, id).run()
   if (!result.meta.changes) {
     const exists = await c.env.DB.prepare('SELECT 1 FROM revisions WHERE owner_id = ? AND id = ? LIMIT 1')
       .bind(owner, id).first()
@@ -313,9 +314,63 @@ app.delete('/api/projects/:id', async c => {
   const result = await c.env.DB.prepare(`
     DELETE FROM revisions WHERE owner_id = ? AND id = ? AND
       (SELECT MAX(revision) FROM revisions WHERE owner_id = ? AND id = ?) = ?
-  `).bind(owner, id, owner, id, parsed.data.revision).run()
+      AND NOT EXISTS (SELECT 1 FROM publications WHERE id=?)
+  `).bind(owner, id, owner, id, parsed.data.revision, id).run()
   if (result.meta.changes) return c.json({ ok: true })
   if (!await c.env.DB.prepare('SELECT 1 FROM revisions WHERE owner_id = ? AND id = ? LIMIT 1')
     .bind(owner, id).first()) return c.json(missing, 404)
   return c.json({ error: 'This project changed. Refresh your projects before deleting it.' }, 409)
+})
+
+// Only the pinned document and aggregate likes leave this endpoint.
+// No subject, owner identifiers, previous revisions or heart identities.
+const heartsSQL = `(SELECT count(*) FROM hearts h WHERE h.project_id=p.id) AS hearts,
+  EXISTS (SELECT 1 FROM hearts h WHERE h.project_id=p.id AND h.user_id=?) AS hearted`
+const publicSQL = `SELECT p.id, p.revision, p.published_at AS updatedAt,
+  COALESCE(r.document,p.sample) AS document, p.owner_id=? AS mine, ${heartsSQL}
+  FROM publications p LEFT JOIN revisions r ON
+    r.owner_id=p.owner_id AND r.id=p.id AND r.revision=p.revision`
+type PublicRow = {id:string;revision:number;updatedAt:string;document:string;mine:number|null;hearts:number;hearted:number}
+function published({document,mine,hearted,...info}:PublicRow) {
+  const design:Design=JSON.parse(document)
+  return {...info,design,title:design.title,public:true,mine:!!mine,hearted:!!hearted}
+}
+app.get('/api/public', async c=>{
+  const offset=z.coerce.number().int().nonnegative().safeParse(c.req.query('offset')??0)
+  if(!offset.success)return c.json({error:'Invalid offset.'},400)
+  const id=(await currentUser(c))?.id??null
+  const {results}=await c.env.DB.prepare(publicSQL+' ORDER BY p.published_at DESC,p.id LIMIT 13 OFFSET ?')
+    .bind(id,id,offset.data).all<PublicRow>()
+  return c.json({projects:results.slice(0,12).map(published),more:results.length>12})
+})
+app.get('/api/public/:id',async c=>{
+  const id=(await currentUser(c))?.id??null
+  const row=await c.env.DB.prepare(publicSQL+' WHERE p.id=?').bind(id,id,c.req.param('id')).first<PublicRow>()
+  return row?c.json(published(row)):c.json(missing,404)
+})
+app.put('/api/projects/:id/visibility', async c=>{
+  const input=z.strictObject({revision:z.number().int().positive(),public:z.boolean()}).safeParse(await jsonBody(c))
+  if(!input.success)return c.json({error:'Choose the saved revision and visibility.'},400)
+  const {revision}=input.data
+  const owner=c.get('user').id, id=c.req.param('id')
+  const change=input.data.public ?
+    c.env.DB.prepare(`INSERT OR IGNORE INTO publications(id,owner_id,revision,published_at)
+      SELECT id,owner_id,revision,? FROM revisions WHERE owner_id=? AND id=? AND revision=?
+      AND revision=(SELECT MAX(revision) FROM revisions WHERE owner_id=? AND id=?)`)
+      .bind(new Date().toISOString(),owner,id,revision,owner,id) :
+    c.env.DB.prepare('DELETE FROM publications WHERE id=? AND owner_id=? AND revision=?').bind(id,owner,revision)
+  if(!(await change.run()).meta.changes) return c.json({error:'Visibility could not be changed. Refresh your projects and try again.'},409)
+  return c.json({ok:true})
+})
+app.put('/api/projects/:id/heart',async c=>{
+  const input=z.strictObject({hearted:z.boolean()}).safeParse(await jsonBody(c))
+  if(!input.success)return c.json({error:'Choose a heart state.'},400)
+  const owner=c.get('user').id,id=c.req.param('id')
+  const change=input.data.hearted ?
+    c.env.DB.prepare('INSERT OR IGNORE INTO hearts(project_id,user_id) SELECT id,? FROM publications WHERE id=?').bind(owner,id) :
+    c.env.DB.prepare('DELETE FROM hearts WHERE user_id=? AND project_id=?').bind(owner,id)
+  await change.run()
+  const row=await c.env.DB.prepare('SELECT '+heartsSQL+' FROM publications p WHERE p.id=?')
+    .bind(owner,id).first<{hearts:number;hearted:number}>()
+  return row?c.json({hearts:row.hearts,hearted:!!row.hearted}):c.json(missing,404)
 })

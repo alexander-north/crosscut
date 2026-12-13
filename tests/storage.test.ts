@@ -12,6 +12,7 @@ function database(t: TestContext) {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
   db.exec(readFileSync(new URL('../migrations/0001_private_projects.sql', import.meta.url), 'utf8'))
+  db.exec(readFileSync(new URL('../migrations/0002_gallery.sql', import.meta.url), 'utf8'))
   function prepare(sql: string) {
     const statement = db.prepare(sql)
     let args: SQLInputValue[] = []
@@ -259,4 +260,43 @@ test('only ordered valid rotation steps can be saved in the private document', a
     assert.equal((await request(url,user,'PUT',{design:changed,revision:1})).status,400)
   }
   assert.deepEqual((await (await request(url,user)).json() as Project).design,rotated)
+})
+
+test('only an owner can publish the current revision; the public design is immutable and revocable',async t=>{
+  const {login,request}=setup(t)
+  const alice=await login('alice'), bob=await login('bob')
+  const doc=await (await request('/api/projects',alice,'POST',{design})).json() as Project
+  const path='/api/projects/'+doc.id, pub='/api/public/'+doc.id
+  const toggle=(token:string,isPublic:boolean,revision=2)=>request(path+'/visibility',token,'PUT',{revision,public:isPublic})
+  const like=(token:string,hearted=true)=>request(path+'/heart',token,'PUT',{hearted})
+  const gallery=async (cookie='')=>(await (await request('/api/public',cookie)).json() as {projects:Project[]}).projects
+  assert.equal((await gallery()).length,1)
+  assert.equal((await request(pub)).status,404)
+  assert.equal((await like(bob)).status,404)
+  assert.equal((await request(path,alice,'PUT',{revision:1,design:{...design,title:'Latest'}})).status,200)
+  assert.equal((await toggle(alice,true,1)).status,409)
+  assert.equal((await toggle(bob,true)).status,409)
+  assert.equal((await toggle('',true)).status,401)
+  assert.equal((await toggle(alice,true)).status,200)
+  const exposed=await (await request(pub)).json() as Record<string,unknown>
+  assert.equal(exposed.mine,false)
+  assert.equal(exposed.title,'Latest')
+  assert.deepEqual(Object.keys(exposed).sort(),['design','hearted','hearts','id','mine','public','revision','title','updatedAt'])
+  assert.equal((await gallery(alice)).find(p=>p.id===doc.id)?.revision,2)
+  assert.equal((await (await request(pub,alice)).json() as {mine:boolean}).mine,true)
+  assert.equal((await request(path,alice)).status,404)
+  assert.deepEqual(await (await request('/api/projects?drawings=1',alice)).json(),{projects:[],more:false})
+  assert.equal((await request(path,alice,'PUT',{revision:2,design})).status,409)
+  assert.equal((await request(path,alice,'DELETE',{revision:2})).status,409)
+  assert.equal((await like('')).status,401)
+  for(const token of [bob,bob]) assert.deepEqual(await (await like(token)).json(),{hearts:1,hearted:true})
+  assert.deepEqual(await (await like(alice)).json(),{hearts:2,hearted:true})
+  assert.deepEqual(await (await like(bob,false)).json(),{hearts:1,hearted:false})
+  assert.equal((await toggle(bob,false)).status,409)
+  assert.equal((await toggle(alice,false)).status,200)
+  assert.equal((await request(pub)).status,404)
+  assert.equal((await request(path,bob)).status,404)
+  assert.equal((await request(path,alice)).status,200)
+  assert.equal((await toggle(alice,true)).status,200)
+  assert.equal((await (await request(pub)).json() as {hearts:number}).hearts,0)
 })
