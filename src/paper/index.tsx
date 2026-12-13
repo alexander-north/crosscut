@@ -47,7 +47,7 @@ function Sheet({ design, revision, number, index = 1, count = 1, children }: Doc
         <div><small>Project</small><strong className={design.title.length > 42 ? 'cc-long' : ''}>
           {design.title || 'Untitled'}
         </strong></div>
-        <div><small>Revision</small>{revision}</div>
+        <div><small>Revision</small>{revision === 0 ? 'Draft' : revision}</div>
         <div><small>Units</small>{design.unit === 'in' ? 'Inches' : 'Millimeters'}</div>
         <div><small>Sheet{count > 1 && ' · Page ' + index + ' of ' + count}</small>{number} / {label}</div>
       </div>
