@@ -1,3 +1,4 @@
+import {validateHardware} from '../src/hardware/presets'
 import { Hono, type Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { bodyLimit } from 'hono/body-limit'
@@ -192,7 +193,7 @@ const part = z.strictObject({
   orientation: z.enum(['xyz', 'xzy', 'yxz', 'yzx', 'zxy', 'zyx']),
   x: coordinate, y: coordinate, z: coordinate,
   anchors: z.strictObject({ x: anchor, y: anchor, z: anchor }).optional(),
-})
+}).refine(validateHardware)
 
 function validPlacement(parts: z.infer<typeof part>[]) {
   const byId = new Map(parts.map(p => [p.id, p]))
