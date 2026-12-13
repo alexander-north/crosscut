@@ -125,19 +125,32 @@ export function parseDesignJson(text:string, name=''):Design {
   if (title.length>160) throw Error('Use at most 160 characters for the project name.')
   if (!text.trim()) return { title:title || 'Untitled project', unit:'in', parts:[] }
   if (text.length>4_194_304) throw Error('Use at most 4,194,304 characters of JSON.')
+  text=text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n\s*```$/i,'$1').trim()
+  if(/^https?:\/\//i.test(text)) throw Error('This is a plan link. Use Copy AI prompt, then give your assistant the link, cut list and measurements. Paste its JSON here.')
   let raw:unknown
   try {raw=JSON.parse(text)}
-  catch (e) {throw Error('Invalid JSON. '+(e as Error).message)}
+  catch(e){
+    const match=/position (\d+)/.exec((e as Error).message)
+    const line=match?text.slice(0,Number(match[1])).split('\n').length:undefined
+    throw Error('Invalid JSON'+(line?' near line '+line:'')+'. Paste one object with double-quoted keys. Check commas and brackets.')
+  }
   const exact=typeof raw==='object' && raw!==null && 'measurements' in raw && raw.measurements==='exact-inches'
   const parsed=exact ? exactSchema.safeParse(raw) : schema.safeParse(raw)
   if (!parsed.success) {
-    const issue=parsed.error.issues[0]
-    const path=issue.path.map(k=>typeof k==='number'?'['+k+']':'.'+String(k)).join('').slice(1)
-    throw Error((path || 'Design')+' — '+issue.message)
+    throw Error(parsed.error.issues.slice(0,8).map(issue=>{
+      const path=issue.path.map(k=>typeof k==='number'?'['+k+']':'.'+String(k)).join('').slice(1)
+      return (path || 'Design')+' — '+issue.message
+    }).join('\n'))
   }
   const {data}=parsed
-  const parts='measurements' in data ? data.parts.map(exactPartFromJSON) :
-    data.parts.map(item=>partFromJSON(item,data.unit))
+  const errors:string[]=[]
+  const parts:Part[]=[]
+  function collect(build:()=>Part){
+    try { parts.push(build()) } catch(e){ errors.push((e as Error).message) }
+  }
+  if('measurements' in data) for(const item of data.parts)collect(()=>exactPartFromJSON(item))
+  else for(const item of data.parts)collect(()=>partFromJSON(item,data.unit))
+  if(errors.length)throw Error(errors.slice(0,8).join('\n')+'\nExamples include 12, "3/4 in" and "20 mm".')
   const ids=new Set<string>()
   for (const item of parts) {
     if(ids.has(item.id)) throw Error('Duplicate part ID '+item.id+'. Use a unique ID for each part.')

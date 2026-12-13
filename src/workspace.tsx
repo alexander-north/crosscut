@@ -22,7 +22,7 @@ function store(k: string, data: unknown) {
   }
 }
 
-export function useWorkspace(parts: Part[], projectId: string) {
+export function useWorkspace(parts: Part[], projectId: string, readOnly = false) {
   const paneArea = useRef<HTMLDivElement>(null)
   const [step, setStep] = useState(normal)
   const [reset, setReset] = useState(0)
@@ -124,19 +124,25 @@ export function useWorkspace(parts: Part[], projectId: string) {
   )
   const controls = (
     <>
-      <button
-        aria-label="Magnetic snapping"
-        aria-pressed={magnetic}
-        className={magnetic ? 'active' : ''}
-        title={magnetic ? 'Magnet on · Drag to a touching surface' : 'Magnet off · Drag freely on the grid'}
-        onClick={() => {
-          lock(!magnetic)
-          store('magnet', !magnetic)
-        }}
-      >
-        <Magnet />
-      </button>
-      <i />
+      {!readOnly && (
+        <>
+          <button
+            aria-label="Magnetic snapping"
+            aria-pressed={magnetic}
+            className={magnetic ? 'active' : ''}
+            title={
+              magnetic ? 'Magnet on · Drag to a touching surface' : 'Magnet off · Drag freely on the grid'
+            }
+            onClick={() => {
+              lock(!magnetic)
+              store('magnet', !magnetic)
+            }}
+          >
+            <Magnet />
+          </button>
+          <i />
+        </>
+      )}
       <button className="zoom-step" title="Zoom out" disabled={step === 0} onClick={() => bump(-1)}>
         <Minus size={15} />
       </button>

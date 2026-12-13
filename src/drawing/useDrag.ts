@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Axis, Part, Point, ProjectionProps } from '../model'
 import { axes, dragged, type extent } from './geometry'
 import { contact, contactTargets } from './contact'
-import { axisDrag } from './axis'
+import { axisDrag,frontDrag } from './axis'
 
 export type Props = ProjectionProps & {
   onPreview?: (id:string, position:Point | null) => void
@@ -20,9 +20,10 @@ interface Drag {
   axis?:Axis
 }
 
-export function useDrag({parts, hiddenParts, view, unit, print, thumbnail, magnetic, zoom, onSelect, onMove, onPreview}: Props) {
+export function useDrag({parts, hiddenParts, selection,view, unit, print, thumbnail, magnetic, zoom, onSelect, onMove, onPreview}: Props) {
   const interactive = !print && !thumbnail && !!onMove
-  const enabled = interactive && view !== 'Three-quarter'
+  const enabled = interactive
+  const pending=useRef<{x:number;y:number;id:string;pointer:number;add:boolean}|null>(null)
   const current = useRef<Drag | null>(null)
   const [preview,setPreview] = useState<Drag | null>(null)
   const notify = useRef(onPreview)
@@ -41,7 +42,7 @@ export function useDrag({parts, hiddenParts, view, unit, print, thumbnail, magne
 
   useEffect(() => {
     const cancel = (e:KeyboardEvent) => {
-      if (e.key === 'Escape') finish(false)
+      if (e.key === 'Escape') {pending.current=null;finish(false)}
     }
     if (!interactive) return
     window.addEventListener('keydown', cancel)
@@ -52,15 +53,21 @@ export function useDrag({parts, hiddenParts, view, unit, print, thumbnail, magne
   },[view,unit,interactive,magnetic,zoom])
 
   function start(e:PointerEvent<SVGGElement>, part:Part, scale:number, frame:Drag['frame'], axis?:Axis) {
-    if (print || thumbnail || !e.isPrimary || e.button !== 0 || e.shiftKey) return
-    if (!axis) onSelect?.(part.id)
-    if (!interactive || (!enabled && !axis)) return
+    if (print || thumbnail || !e.isPrimary || e.button !== 0) return
     const svg = e.currentTarget.ownerSVGElement!
     svg.setPointerCapture(e.pointerId)
+    if (!axis) {
+      // Only a stationary Shift-click toggles a part. Shift-drag pans.
+      if(e.shiftKey || (selection?.includes(part.id) && selection.length>1)){
+        pending.current={x:e.clientX,y:e.clientY,id:part.id,pointer:e.pointerId,add:e.shiftKey}
+      } else onSelect?.(part.id)
+      if(e.shiftKey)return
+    }
+    if (!interactive) return
     current.current = {
       pointer:e.pointerId, part, axis, x:e.clientX, y:e.clientY,
       scale:scale*(svg.getScreenCTM()?.a ?? 1), frame,
-      targets:magnetic ? contactTargets(part,parts,hiddenParts) : undefined,
+      targets:magnetic ? contactTargets(part,parts,hiddenParts,selection?.includes(part.id)?selection:undefined) : undefined,
     }
   }
 
@@ -70,6 +77,7 @@ export function useDrag({parts, hiddenParts, view, unit, print, thumbnail, magne
     const dx = e.clientX-d.x, dy = e.clientY-d.y
     if (!d.position && Math.hypot(dx,dy) < 3) return
     const desired = d.axis ? axisDrag(d.part,d.axis,unit,dx/d.scale,dy/d.scale) :
+      view==='Three-quarter'?frontDrag(d.part,unit,dx/d.scale,dy/d.scale):
       dragged(d.part,view,unit,dx/d.scale,dy/d.scale)
     const position = d.targets ? contact(d.part,desired,d.targets,unit) : desired
     if (!position) {
@@ -86,12 +94,17 @@ export function useDrag({parts, hiddenParts, view, unit, print, thumbnail, magne
   }
 
   function end(e:PointerEvent<SVGSVGElement>) {
+    const click=pending.current
+    if(click?.pointer===e.pointerId){
+      pending.current=null
+      if(e.type==='pointerup' && Math.hypot(e.clientX-click.x,e.clientY-click.y)<3)onSelect?.(click.id,click.add)
+    }
     if (current.current?.pointer !== e.pointerId) return
     if (e.type === 'pointerup') move(e)
     finish(e.type === 'pointerup')
   }
   return {
-    enabled, handles:interactive && view === 'Three-quarter', start, preview,
+    enabled, start, preview,
     events:{onPointerMove:move, onPointerUp:end, onPointerCancel:end, onLostPointerCapture:end},
   }
 }

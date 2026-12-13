@@ -5,7 +5,6 @@ import { useDrag, type Props } from './useDrag'
 import { usePan } from './usePan'
 import { Graphite, Hatch } from './Graphite'
 import { HardwareShape } from '../hardware/shape'
-import { AxisHandles } from './AxisHandles'
 import { drawingBounds, HiddenLines } from './HiddenLines'
 
 const accent = '#087b71'
@@ -33,7 +32,7 @@ export function Projection(props: Props) {
   const {parts, view, selected, onSelect, unit, print, thumbnail} = props
   const hatch = useId()
   const zoom = print || thumbnail ? 1 : props.zoom ?? 1
-  const {enabled, handles, start, preview, events} = useDrag(props)
+  const {enabled, start, preview, events} = useDrag(props)
   const ref = useRef<SVGSVGElement>(null)
   const [[w,h], resize] = useState([480,300])
   useLayoutEffect(() => {
@@ -79,7 +78,7 @@ export function Projection(props: Props) {
       cursor: preview || pan.active ? 'grabbing' : pan.enabled ? 'grab' : undefined}}>
     {!print && <defs><Hatch id={hatch}/></defs>}
     {objects.map(({part, faces}) => {
-      const active = !print && !thumbnail && part.id === selected
+      const active = !print && !thumbnail && (part.id === selected || !!props.selection?.includes(part.id))
       const reference = part.kind === 'reference'
       return <g key={part.id} stroke={active ? accent : reference ? '#737a7a' : '#192023'}
         strokeWidth={active ? 1.7 : 1.1} strokeLinejoin="round" strokeDasharray={reference ? '5 4' : undefined}
@@ -99,11 +98,11 @@ export function Projection(props: Props) {
       </g>
     })}
     {hidden.length > 0 && <HiddenLines objects={hidden} view={view} x={x} y={y} scale={scale}/>}
-    {current && current.part.kind === 'board' && current.faces.map(({axis,points}) =>
-      <polygon key={axis} pointerEvents="none" fill="none" stroke={accent} strokeWidth="1.1"
+    {objects.filter(b=>!print&&!thumbnail&&b.part.kind==='board'&&(b.part.id===selected||props.selection?.includes(b.part.id))).flatMap(b=>b.faces.map(({axis,points}) =>
+      <polygon key={b.part.id+axis} pointerEvents="none" fill="none" stroke={accent} strokeWidth="1.1"
         strokeLinejoin="round" strokeDasharray="4 4"
         points={points.map(p => x(p.x) + ',' + y(p.y)).join(' ')}/>
-    )}
+    ))}
     {labels.map(({id,point,label},i) => {
       const tx = width*scale > labels.length*Math.max(46,...labels.map(l=>slot(l.id))) ? x(label)
         : (w-margin-span)/2 + labels.slice(0,i).reduce((sum,l)=>sum+slot(l.id),0) + slot(id)/2
@@ -123,11 +122,6 @@ export function Projection(props: Props) {
         at={pan.enabled ? Math.min(w-23,Math.max(12,x(box.right)+22)) : x(box.right)+22}
         limit={pan.enabled ? h : undefined} color={color} text={format(measure.bottom-measure.top,unit)}/>
     </>}
-    {handles && current && x(current.right) >= 0 && x(current.left) <= w &&
-      y(current.bottom) >= 0 && y(current.top) <= h &&
-      <AxisHandles x={x((current.left+current.right)/2)} y={y((current.top+current.bottom)/2)}
-        width={w} height={h} active={preview?.axis}
-        start={(e,axis)=>start(e,current.part,scale,box,axis)}/>}
     {(preview?.position || preview?.blocked) && <text x={w/2} y={14} textAnchor="middle" fontSize="12"
       fontFamily="'IBM Plex Mono', monospace" fill={accent} stroke="white"
       strokeWidth="5" paintOrder="stroke" pointerEvents="none">

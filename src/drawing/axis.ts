@@ -17,3 +17,10 @@ export function axisDrag(origin: Point, axis: Axis, unit: Unit, dx: number, dy: 
   if (Math.abs(along) > 1e-12) point[axis] = snap(origin[axis] + along, unit) || 0
   return point
 }
+// In the fixed oblique view drag parallel to the front face, preserving depth.
+export function frontDrag(origin:Point,unit:Unit,dx:number,dy:number):Point {
+  const x=dx/right.x
+  const y=(dy-down.x*x)/down.y
+  return {x:Math.abs(x)>1e-10?snap(origin.x+x,unit):origin.x,
+    y:Math.abs(y)>1e-10?snap(origin.y+y,unit):origin.y,z:origin.z}
+}

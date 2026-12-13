@@ -45,3 +45,19 @@ button.primary.danger:hover{background:#7f241f}
 .design-import button:hover{background:none;text-decoration:underline}
 .design-import textarea[aria-invalid="true"]{border-color:#ad4235}
 .design-import #json-error{margin:8px 0;color:#a13029;line-height:1.4;font-size:12px}
+.library-tabs{display:flex;gap:6px;margin-bottom:22px;border-bottom:1px solid var(--line)}
+.library-tabs button{color:var(--dim);border-bottom:2px solid transparent;border-radius:5px 5px 0 0;padding:10px 15px}
+.library-tabs button[aria-pressed=true]{color:var(--teal);border-color:currentColor;font-weight:620}
+.gallery-heading{margin-bottom:14px}
+.public-label{display:inline-flex;align-items:center;gap:5px;color:var(--teal);background:white;border:1px solid var(--line);border-radius:15px;padding:4px 9px;font-size:11.5px;font-weight:570}
+.gallery .public-label,.gallery .heart{position:absolute;top:10px;left:10px;pointer-events:none}
+.gallery .heart{left:auto;right:10px;pointer-events:auto;border:1px solid var(--line);border-radius:17px;background:white}
+button.heart{color:#80505b;font-size:12px;padding:5px 9px}
+button.heart[aria-pressed=true],button.heart:hover{color:#b53556;background:#fff3f5}
+.import-preview{margin-top:14px;border:1px solid var(--line);border-radius:7px;display:flex;align-items:center;gap:14px;overflow:hidden}
+.import-preview .project-thumb{height:104px;width:130px;flex:none}
+.import-preview div{min-width:0;display:grid;gap:4px;overflow-wrap:anywhere;padding:8px 5px 8px 0}
+.import-preview small{margin:0;line-height:1.4}
+.design-import #json-error{white-space:pre-line;max-height:130px;overflow:auto}
+.design-import .row{flex-wrap:wrap}
+@media(max-width:480px){.import-preview .project-thumb{width:95px}.design-import button{font-size:11px}.design-import button svg{display:none}}
