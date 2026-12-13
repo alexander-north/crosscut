@@ -4,15 +4,19 @@ Design an assembly of measured rectangular parts, inspect it in linked orthograp
 
 [Open Crosscut](https://crosscut.northstarsoftware.com) · [Guest workspace](https://crosscut.misty-wave-36e4.workers.dev)
 
-## First review
+## Review the workspace
 
-1. Change **Rear shelf → Depth** from 4 to `4 1/2`. The shelf should grow toward the rear while its inside edge stays flush. Select **Side** and expand it. Restore the original views, switch to mm and check for 114.3 mm.
-2. Change the backboard length. Review the centering changes, then cancel or apply. Use **Edit attachments** to align a part along each axis. Drag in an elevation, top or underside view. Escape cancels a drag. The three-quarter view is for selection.
-3. Use the project menu beside the logo for a blank project, the example, naming, copies and reopening. Guest saves are specific to one browser and origin. Sign in on the primary site to save a private server revision. Save explicitly before closing the tab or signing out.
+1. From Projects, click the example to make your own copy. Change **Rear shelf → Depth** from 4 to `4 1/2`. The shelf should grow toward the rear while its inside edge stays flush. Select **Side** and expand it. Restore the original views, switch to mm and check for ≈114 mm. The 4½-inch board retains its precise size.
+2. Change the backboard length. Review the centering changes, then cancel or apply. Use **Edit attachments** to align a part along each axis. Drag in an elevation, top or underside view. The magnet constrains dragging to contact with a visible part envelope. Hide or show individual items using the eye icons. Hidden parts still print. Turn the magnet off for free positioning. Escape cancels a drag. The three-quarter view is for selection.
+3. Click the logo to return to Projects. Use the card menu for renaming, copying or confirmed deletion. Guest saves are specific to one browser and origin. Sign in on the primary site to save a private server revision. Committed changes autosave after a short pause. Wait for the revision status before closing. Use Retry or Save a copy if saving fails.
 4. Select **Print**. Check the fixed four-view concept and the measured parts list. Try Letter and A4 landscape. Written measurements govern. Hardware bounds are schematic. The reference desktop is excluded from the parts table.
 5. Try the clipboard beside **Parts**. Paste tab- or comma-separated rows in the order name, length, width, actual thickness, material, quantity. For example, `Rail, 36 in, 3 1/2 in, 3/4 in, Oak, 2`. Material and quantity are optional. The terminal icon accepts a limited instruction such as “move the shelf up two inches” and asks which shelf to move.
 
-The example is a regular editable document. Its 63 × 10 × 1 inch panel has a full-length 4-inch rear shelf and a centered 62 × 7 inch inside shelf. Both are one inch thick, with their top faces 6⅔ inches below the panel top. Pine, the existing desk and three simplified clamps are illustrative. The shelf drop is an editable fixed offset. The model uses inches and explicit axis mappings. X increases right, Y up and Z toward the front. A part's position is its minimum corner.
+Wheel over any pane to zoom all views in steps. Shift-drag to pan a magnified view and click the percentage to fit. Drag the vertical divider to resize the parts panel. Double-click the divider to reset it.
+
+For fasteners, clamps, brackets and straps, choose **Add part → Hardware** and select a [measured preset](src/hardware/README.md). Preset drawings are schematic and omit bracket holes. Magnetic placement uses rectangular bounds. Exact contact and centered attachments can produce off-grid positions. New measurements use 1/16 inch or 1 mm increments. The ≈ symbol marks a rounded display of a preserved value.
+
+The example is a regular editable document. Its 63 × 10 × 1 inch panel has a full-length 4-inch rear shelf and a centered 62 × 7 inch inside shelf. Both are one inch thick, with their top faces 6 11/16 inches below the panel top. Pine, the existing desk and three C-clamps are illustrative. A 3/8-inch gap allows for the clamp frames. The shelf drop is an editable fixed offset. The model uses inches and explicit axis mappings. X increases right, Y up and Z toward the front. A part's position is its minimum corner.
 
 ## Local setup
 
@@ -28,8 +32,8 @@ Build first. On the intended dedicated database run `node scripts/service.mjs mi
 
 ## Review build
 
-Application source at d883de3. Worker version 8c331455-ec7d-43c3-9868-7cbf994f04d7. For rollback, select the preceding compatible deployment in the Worker version history and verify both hostnames. Leave D1 revisions intact. Check migration compatibility before rollback.
+Application source at d5a8fad. Worker version daf60c88-51f5-459c-a4de-d92cfd7b117a. For rollback, select the preceding compatible deployment in the Worker version history and verify both hostnames. Leave D1 revisions intact. Check migration compatibility before rollback.
 
-During the December 13 review, the automated suite passed 20 tests including simulated identities and owner checks. Live guest editing, copies, reopening and two-sheet Chromium PDF output passed. The primary host reached North Star Accounts when tested using the public DNS answer. Real account login, return and cross-account access still require live QA. No physical print was checked.
+During the December 13 review, the automated suite passed 34 tests including simulated identities and owner checks. Live guest editing, autosave, individual visibility, hardware presets, copies, renaming, deletion of a test copy, reopening and two-sheet Chromium PDF output passed. The primary host reached North Star Accounts via normal DNS. Real account login, return and cross-account access still require live QA. No physical print was checked.
 
 Dense or intersecting assemblies may have approximate occlusion or omit some ID leaders. This version does not calculate stock allocation, cut order, collision clearance or structural suitability. The input grammar supports direct moves only. Browser storage can be cleared and stays separate across hosts.
