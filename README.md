@@ -1,8 +1,10 @@
 # Crosscut
 
-Design an assembly of measured rectangular parts, inspect it in linked orthographic views and print two schematic sheets for the bench. See [product spec](spec.md), [stack and workflow](stack.md) and [license](LICENSE).
+Design an assembly of measured rectangular parts, inspect it in linked orthographic views and print drawings, cut lists and assembly steps for the bench. See [product spec](spec.md), [stack and workflow](stack.md) and [license](LICENSE).
 
 [Open Crosscut](https://crosscut.northstarsoftware.com) · [Guest workspace](https://crosscut.misty-wave-36e4.workers.dev)
+
+**Project status**　Crosscut is public for viewing and personal use under its license. Outside contributions are currently paused. The hosted version runs the release listed below. Run this branch locally to try stock planning and the additional print sheets.
 
 ## Review the workspace
 
@@ -22,6 +24,17 @@ For fasteners, clamps, brackets and straps, choose **Add part → Hardware** and
 
 The example is a regular editable document. Its 63 × 10 × 1 inch panel has a full-length 4-inch rear shelf and a centered 62 × 7 inch inside shelf. Both are one inch thick, with their top faces 6 11/16 inches below the panel top. Pine, the existing desk and three C-clamps are illustrative. A 3/8-inch gap allows for the clamp frames. The shelf drop is an editable fixed offset. The model uses inches and explicit axis mappings. X increases right, Y up and Z toward the front. A part's position is its minimum corner.
 
+## Plan stock and assemble a project
+
+Open **New project → Open JSON** and choose [the 64-inch backboard trial](public/stock-backboard.example.json). This separate example preserves the original spec dimensions alongside the 63-inch desk project. Its shelf fits an offcut exactly after ¼ inch of trim at each end. Change shelf thickness from 1½ to 2 inches and watch **Stock** report one shortage. Undo restores the fit. The desktop and rear clearance are references.
+
+- Select a board and open **Stock** at the bottom left of the drawing. **Add stock** starts with the selected board’s material and cross section. Enter actual sizes, the grain direction, kerf per cut and trim per end. Trim includes the material lost when squaring an end.
+- **Use plan** applies the inventory to the working design. **Save** or **Ctrl+S** persists it. **Remove plan** clears the inventory without removing design parts. Undo restores either operation. Publishing a project includes its stock list. Remove the plan and save before sharing if you want to omit it.
+- The planner places part lengths along the stock grain. Material, thickness and cross-grain width must match. It keeps previous assignments when possible, then tries remaining parts longest first in the shortest available space. It also retries from scratch if doing so reduces shortages. A final exact fit needs no separation cut. Other parts need room for the full kerf. There is no guarantee of minimum waste.
+- In **Print**, choose **03 · Stock and cuts**, **04 · Assembly**, or **All four sheets**. Cut positions are measured from one original end along the grain. Assembly follows attachment targets first and draws each new part in black. Each position is the left, bottom, rear corner of the rotated bounds. Check real joinery, access and fit before building.
+
+While you type in the inspector, the drawing previews valid values and names any linked parts that move. Enter or blur keeps the edit. Escape cancels. The instruction box previews the result and coordinate changes before **Move part**.
+
 ## Editing a selection
 
 Use Shift-click in the list or the drawing. The Align menu beside Redo places left, right, top, bottom or centre edges using the selection's X/Y bounds. Arrow keys nudge along X and Y and Page Up / Down move along Z. Each press moves 1/16 inch or 1 mm. These commands work independently of the camera and the drag magnet. Group pastes retain attachments within the group.
@@ -30,7 +43,7 @@ Use Shift-click in the list or the drawing. The Align menu beside Redo places le
 
 The [primary gallery](https://crosscut.northstarsoftware.com/#public) includes a [cubby bench](https://crosscut.northstarsoftware.com/#public/cubby-bench) based on [Ana White’s 1×12 Cubby Bench](https://www.ana-white.com/woodworking-projects/1x12-cubby-bench). The sample omits corner rounding, fasteners and the optional plywood back.
 
-Private is the default. Use the Home card menu and confirm **Make public** to share a saved design. Guests can see, copy, print and download the shared revision. Hearts and publication require sign-in. A guest can sign in and confirm sharing a separate copy. Published plans stay read-only for everyone. Confirm **Make private** to remove the listing, clear its hearts and resume editing. Copies and downloads remain with their recipients. Only the title and plan, including hidden parts, are published. The gallery does not list account names or historical revisions.
+Private is the default. Use the Home card menu and confirm **Make public** to share a saved design. Guests can see, copy, print and download the shared revision. Hearts and publication require sign-in. A guest can sign in and confirm sharing a separate copy. Published plans stay read-only for everyone. Confirm **Make private** to remove the listing, clear its hearts and resume editing. Copies and downloads remain with their recipients. The published plan includes the title, hidden parts and any stock inventory. The gallery does not list account names or historical revisions.
 
 ## New project from JSON
 
@@ -54,10 +67,10 @@ The operator helper reads a separate dotenv file from CROSSCUT_PACK or the sibli
 
 Build first. On the intended dedicated database run `node scripts/service.mjs migrate`. Run `node scripts/service.mjs deploy` to publish the Worker. For first setup or rotation run `node scripts/service.mjs secrets` to provision both runtime secrets via standard input. Verify the Worker and DB binding, session endpoint, fresh sign-in, save, reopen, logout and second-account isolation. Never commit credentials or deployment configuration generated from a service pack.
 
-## Review build
+## Hosted review build
 
 Application source at ef01f0c. Worker version 64fa6ef4-66d1-4e10-9dee-c4beac6955e1. Migration 0002 adds the gallery, hearts and a sample. Existing designs remain private. Keep D1 revisions and publications intact during recovery. Deploy a compatible Worker with publication guards before accepting writes. Earlier writers do not enforce the read-only rule on shared designs.
 
 During the December 13 review, 71 tests passed. Letter and A4 PDFs of the cubby bench and mixed-unit backboard were checked. The parts sheet preserves the cut size alongside rounded conversions. Magnets align bounding boxes, so angled faces may leave gaps. Local browsers using simulated users exercised publication, hearts, copying and withdrawal against the application handlers. The live guest checks covered public links, read-only controls, copies, movement, alignment, review-free rotation, Save, Ctrl+S, discard and measured JSON previews. Real account login, return and cross-account access still require live QA. No physical print was checked.
 
-Dense or intersecting assemblies may have approximate occlusion or omit some ID leaders. This version does not calculate stock allocation, cut order, collision clearance or structural suitability. The input grammar supports direct moves only. Browser storage can be cleared and stays separate across hosts.
+Dense or intersecting assemblies may have approximate occlusion or omit some ID leaders. Stock planning covers straight crosscuts. Ripping, sheet nesting, joinery, collision clearance and structural suitability remain outside the calculation. The input grammar supports direct moves only. Browser storage can be cleared and stays separate across hosts.

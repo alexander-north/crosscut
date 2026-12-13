@@ -1,4 +1,4 @@
-import { stockSchema } from './stockSchema'
+import { blank, stockSchema } from './stockSchema'
 import { z } from 'zod'
 import { axes, resolve } from './design'
 import { hardwarePreset, normalizeHardware } from './hardware/presets'
@@ -33,9 +33,20 @@ const shape = z.discriminatedUnion('kind', [
     length:length.optional(), width:length.optional(), thickness:length.optional(), gauge:length.optional(),
   }),
 ])
+const stockInput = z.strictObject({
+  kerf:length, trim:length,
+  boards:z.array(blank.omit({order:true}).extend({length,width:length,thickness:length})).max(500),
+}).describe('Optional straight-cut inventory. Trim applies to each end. Part length follows grain.')
+function stockFromJSON(input:z.infer<typeof stockInput>,unit:Unit){
+  const read=(n:string|number)=>parseEdit(String(n),unit)
+  return stockSchema.parse({
+    kerf:read(input.kerf),trim:read(input.trim),
+    boards:input.boards.map(b=>({...b,length:read(b.length),width:read(b.width),thickness:read(b.thickness)}))
+  })
+}
 const schema = z.strictObject({
   version:z.literal(1), unit:z.enum(['in','mm']), title:label.optional(),
-  parts:z.array(shape).min(1).max(500),
+  parts:z.array(shape).min(1).max(500), stock:stockInput.optional(),
 }).describe('Crosscut design v1. Part IDs must be unique. X right, Y up, Z toward the front. Positions use minimum corners. Forward references allowed. No cycles.')
 
 // The portable form uses model-space inch values regardless of display unit.
@@ -161,6 +172,7 @@ export function parseDesignJson(text:string, name=''):Design {
     const target=item.anchors?.[axis]?.target
     if(target && !ids.has(target)) throw Error(item.id+'.anchors.'+axis+' targets missing part '+target+'.')
   }
+  const stock='measurements' in data?data.stock:data.stock && stockFromJSON(data.stock,data.unit)
   return resolve({title:title || (exact ? data.title : data.title?.trim()) || 'Untitled project',unit:data.unit,parts,
-    ...('stock' in data && data.stock ? {stock:data.stock} : {})})
+    ...(stock ? {stock} : {})})
 }

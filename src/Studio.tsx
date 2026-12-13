@@ -1,7 +1,6 @@
 import { StockEditor } from './StockEditor'
 import { allocate } from './stock'
 import { Ruler } from 'lucide-react'
-import { useMemo } from 'react'
 import { MotionLayout } from './MotionLayout'
 import { Home } from './Home'
 import { usePartEditor } from './PartEditor'
@@ -13,7 +12,7 @@ import { ClipboardPaste, SquareTerminal } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { useProjectBar } from './ProjectBar'
 import { useProjects } from './projects'
-import { useState, useEffect, useRef, type ReactNode } from 'react'
+import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   ChevronDown,
   Maximize2,
@@ -144,10 +143,11 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
   const [planning, setPlanning] = useState(false)
   const editor = usePartEditor({ design, part, apply, report })
   const measured = editor.proposal?.parts ?? parts
-  const shortage = useMemo(
-    () => (design.stock ? allocate(measured, design.stock).missing.length : 0),
-    [measured, design.stock],
-  )
+  const unplaced = useMemo(() => {
+    const missing = design.stock ? allocate(measured, design.stock).missing : []
+    return new Map(missing.map(({ part, reason }) => [part.id, reason]))
+  }, [measured, design.stock])
+  const shortage = unplaced.size
   const bar = useProjectBar(
     project,
     !!editor.dialog || planning,
@@ -431,6 +431,11 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
                     )}
                     <code>{p.id}</code>
                     <span>{p.name}</span>
+                    {unplaced.has(p.id) && (
+                      <small className="stock-short" title={unplaced.get(p.id)}>
+                        Short
+                      </small>
+                    )}
                   </button>
                   <button
                     className="visibility"

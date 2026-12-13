@@ -65,6 +65,11 @@
   color: var(--ink);
   margin-right: 10px;
 }
+.part-line .stock-short {
+  margin-left: auto;
+  font-size: 11px;
+  color: #9f4114;
+}
 .stock-form .shortage,
 button.shortage {
   color: #9f4114;

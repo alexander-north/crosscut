@@ -1,16 +1,21 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { partFrame, type Design, type Part, type Point } from '../model'
 import { camera } from '../drawing/camera'
 import { allocate, assembly } from '../stock'
 import { printDimension } from './rows'
-import { Sheet } from './index'
+import { Sheet } from './Sheet'
 import { hardwareName } from '../hardware/presets'
 import './plans.css'
+
+function measurement(value: number, unit: Design['unit']) {
+  const { size, rounded } = printDimension(value, unit)
+  return rounded ? size + ' (' + rounded.replace(' ', '\u00a0') + ')' : size
+}
 
 function cuts(design: Design) {
   const { parts, unit, stock = { boards: [], kerf: 0, trim: 0 } } = design
   const { runs, missing } = allocate(parts, stock)
-  const dim = (n: number) => printDimension(n, unit).size
+  const dim = (n: number) => measurement(n, unit)
   const rows: ReactNode[] = []
   for (const { part: p, reason } of missing)
     rows.push(
@@ -67,7 +72,7 @@ function cuts(design: Design) {
     rows,
     heading: (
       <>
-        <b>Stock and cuts　/　{missing.length} short</b>
+        <b>Stock and cuts　/　{missing.length ? missing.length + ' short' : 'All placed'}</b>
         <span>{note}</span>
       </>
     ),
@@ -94,14 +99,23 @@ function outline(p: Part) {
     .join('')
   return { path, corners }
 }
-function sequence(design: Design) {
+function sequence(design: Design, prefix: string) {
   const steps = assembly(design.parts)
   const frames = steps.map(outline)
+  // Reuse each set of 16 outlines across subsequent views instead of
+  // duplicating all previous path data in every step of a large project.
+  const block = 16
+  const groups = Array.from({ length: Math.floor(frames.length / block) }, (_, i) =>
+    frames
+      .slice(i * block, (i + 1) * block)
+      .map((f) => f.path)
+      .join(''),
+  )
   let x = Infinity,
     y = Infinity,
     right = -Infinity,
     bottom = -Infinity
-  const dim = (n: number) => printDimension(n, design.unit).size
+  const dim = (n: number) => measurement(n, design.unit)
   const rows = steps.map((p, i) => {
     for (const pt of frames[i].corners) {
       x = Math.min(x, pt.x)
@@ -122,12 +136,22 @@ function sequence(design: Design) {
       <div className="cc-step">
         <strong>{String(i + 1).padStart(2, '0')}</strong>
         <svg viewBox={viewBox} role="img" aria-label={'After placing ' + p.id} fill="none">
+          {i === 0 && (
+            <defs>
+              {groups.map((d, j) => (
+                <path key={j} id={prefix + '-' + j} vectorEffect="non-scaling-stroke" d={d} />
+              ))}
+            </defs>
+          )}
+          {groups.slice(0, Math.floor(i / block)).map((_, j) => (
+            <use key={j} href={'#' + prefix + '-' + j} stroke="#8a9293" strokeWidth=".75" />
+          ))}
           <path
             vectorEffect="non-scaling-stroke"
             stroke="#8a9293"
             strokeWidth=".75"
             d={frames
-              .slice(0, i)
+              .slice(i - (i % block), i)
               .map((f) => f.path)
               .join('')}
           />
@@ -174,7 +198,11 @@ export function PlanPages({
   number: '03' | '04'
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const plan = useMemo(() => (number === '03' ? cuts(design) : sequence(design)), [design, number])
+  const prefix = useId()
+  const plan = useMemo(
+    () => (number === '03' ? cuts(design) : sequence(design, prefix)),
+    [design, number, prefix],
+  )
   const [layout, set] = useState({ plan, starts: [0] })
   const starts = layout.plan === plan ? layout.starts : [0]
   useLayoutEffect(() => {

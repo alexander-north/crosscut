@@ -1,5 +1,6 @@
+import { Sheet } from './Sheet'
 import { PlanPages } from './PlanPages'
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Projection } from '../drawing'
 import type { Design, PaperProps, Unit, View } from '../model'
 import { groupParts, paginate, printDimension, type Row } from './rows'
@@ -27,34 +28,6 @@ function Drawing({ design, letter, view, direction }: {
       ? <Projection view={view} parts={design.parts} unit={design.unit} print />
       : 'No parts'}</div>
   </figure>
-}
-
-export function Sheet({ design, revision, number, index = 1, count = 1, children }: DocumentInfo & {
-  number: '01' | '02' | '03' | '04'
-  index?: number
-  count?: number
-  children: ReactNode
-}) {
-  const label = {'01':'Concept','02':'Parts','03':'Stock and cuts','04':'Assembly'}[number]
-  return <div className="cc-page">
-    <section className="cc-sheet" aria-label={label + ' sheet ' + index}>
-      <div className="cc-face">{children}</div>
-      <div className="cc-key">
-        <span>Schematic · Written dimensions govern</span>
-        <span>≈ Rounded to {design.unit === 'in' ? '1/16″' : '1 mm'}</span>
-        {design.parts.some(part => part.kind === 'reference') && <span className="cc-ref">Reference only</span>}
-        <strong>Crosscut</strong>
-      </div>
-      <div className="cc-block">
-        <div><small>Project</small><strong className={design.title.length > 42 ? 'cc-long' : ''}>
-          {design.title || 'Untitled'}
-        </strong></div>
-        <div><small>Revision</small>{revision === 0 ? 'Draft' : revision}</div>
-        <div><small>Units</small>{design.unit === 'in' ? 'Inches' : 'Millimeters'}</div>
-        <div><small>Sheet{count > 1 && ' · Page ' + index + ' of ' + count}</small>{number} / {label}</div>
-      </div>
-    </section>
-  </div>
 }
 
 function Measurement({ value, unit }: { value: number; unit: Unit }) {

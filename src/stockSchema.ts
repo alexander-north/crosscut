@@ -1,6 +1,6 @@
 import { z } from 'zod'
 const dimension = z.number().min(0.000001).max(1e6)
-const blank = z.strictObject({
+export const blank = z.strictObject({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,16}$/),
   source: z.enum(['board', 'offcut']),
   material: z.string().max(160).regex(/\S/),

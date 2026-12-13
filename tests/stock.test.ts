@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { example } from '../src/design'
@@ -88,4 +89,20 @@ test('assembly orders attachment targets before dependents and omits references'
   assert.equal(steps[0].id, 'A01')
   assert.equal(steps.filter((p) => p.kind === 'hardware').length, 3)
   assert.equal(steps.length, 6)
+})
+
+test('the 64-inch example exposes a shortage when the shelf gets thicker', () => {
+  const json = readFileSync(new URL('../public/stock-backboard.example.json', import.meta.url), 'utf8')
+  const d = parseDesignJson(json)
+  assert.equal(allocate(d.parts, d.stock!).missing.length, 0)
+  assert.equal(d.stock!.kerf, 0.125)
+  const input = JSON.parse(json)
+  input.parts[1].thickness = 2
+  const changed = parseDesignJson(JSON.stringify(input))
+  assert.deepEqual(
+    allocate(changed.parts, changed.stock!).missing.map((m) => m.part.id),
+    ['A02'],
+  )
+  input.stock.boards[1].length = '5 mm'
+  assert.throws(() => parseDesignJson(JSON.stringify(input)))
 })

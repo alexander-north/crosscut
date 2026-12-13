@@ -210,6 +210,18 @@ export function StockEditor({
           and losses.
         </p>
         <div className="row dialog-actions">
+          {stock && (
+            <button
+              className="danger"
+              onClick={() => {
+                const { stock: removed, ...geometry } = design
+                commit(geometry)
+                close()
+              }}
+            >
+              Remove plan
+            </button>
+          )}
           <button onClick={close}>Cancel</button>
           <button
             className="primary"

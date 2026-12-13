@@ -214,6 +214,75 @@
               }
             ]
           }
+        },
+        "stock": {
+          "type": "object",
+          "properties": {
+            "kerf": {
+              "$ref": "#/$defs/Measurement"
+            },
+            "trim": {
+              "$ref": "#/$defs/Measurement"
+            },
+            "boards": {
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,16}$"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "board",
+                      "offcut"
+                    ]
+                  },
+                  "material": {
+                    "type": "string",
+                    "maxLength": 160,
+                    "pattern": "\\S"
+                  },
+                  "grain": {
+                    "type": "string",
+                    "enum": [
+                      "length",
+                      "width"
+                    ]
+                  },
+                  "length": {
+                    "$ref": "#/$defs/Measurement"
+                  },
+                  "width": {
+                    "$ref": "#/$defs/Measurement"
+                  },
+                  "thickness": {
+                    "$ref": "#/$defs/Measurement"
+                  }
+                },
+                "required": [
+                  "id",
+                  "source",
+                  "material",
+                  "grain",
+                  "length",
+                  "width",
+                  "thickness"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "kerf",
+            "trim",
+            "boards"
+          ],
+          "additionalProperties": false,
+          "description": "Optional straight-cut inventory. Trim applies to each end. Part length follows grain."
         }
       },
       "required": [

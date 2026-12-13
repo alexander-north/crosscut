@@ -24,7 +24,8 @@
   gap: 14px;
 }
 .cc-intro > div {
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(240px,1fr) auto;
+  overflow-wrap: anywhere;
   margin-bottom: 7px;
 }
 .cc-intro b {
@@ -49,7 +50,7 @@
   text-align: right;
 }
 .cc-cut {
-  grid-template-columns: 95px 130px repeat(3, 1fr) 132px;
+  grid-template-columns: 90px 115px repeat(3, 1fr) 142px;
   font: 13px var(--mono);
 }
 .cc-need {
