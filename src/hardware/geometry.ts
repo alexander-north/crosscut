@@ -96,21 +96,30 @@ export function hardwareGeometry(p: Part, view: View, scale = Infinity) {
     const facing = direction[axis]
     const at = (pos:number, r:number, angle:number) =>
       point(axis,pos,a,u+r*Math.cos(angle),b,v+r*Math.sin(angle))
-    const ring = (pos:number,r:number) =>
-      Array.from({length:32}, (_,i) => at(pos,r,tau*i/32))
+    const ring = (pos:number,r:number) => {
+      const n = r*scale > 35 ? 80 : r*scale > 10 ? 36 : 16
+      return Array.from({length:n}, (_,i) => at(pos,r,tau*i/n))
+    }
     function body(profile:Profile) {
       const points = hull(profile.flatMap(([pos,r]) => r ? ring(pos,r) : [at(pos,0,0)]))
       surfaces.push({points, shade:1})
       const [end,r] = facing > 0 ? profile[profile.length-1] : profile[0]
       if (facing && r && r*scale > 1) surfaces.push({points:ring(end,r),shade:0})
     }
-    function threads(lo:number,hi:number,r:number) {
+    function threads(lo:number,hi:number,r:number, ridged = false) {
       if (Math.abs(facing) === 1 || r*scale < 1.25) return
-      const turns = Math.min(52, Math.floor((hi-lo)/Math.max(r*0.94, 3/scale)))
+      const turns = Math.min(52, Math.floor((hi-lo)/Math.max(r*1.07, 3/scale)))
       for (let i = 0; i < turns; i++) {
-        const helix = Array.from({length:10}, (_,j) =>
-          at(lo+(hi-lo)*(i+0.1+j/12)/turns,r,azimuth-Math.PI/2+Math.PI*j/9))
-        detail(helix)
+        const pitch = (hi-lo)/turns
+        const helix = (radius:number, phase:number) => Array.from({length:13}, (_,j) =>
+          at(lo+pitch*(i+phase+j/24),radius,azimuth-Math.PI/2+Math.PI*j/12))
+        if (ridged && r*scale >= 4) {
+          // A triangular thread profile flares out from the core and
+          // returns to it each turn, with the far half hidden by the shaft.
+          const crest = helix(r,0.25)
+          surfaces.push({points:[...helix(r*0.76,0),...crest.slice().reverse()],shade:2})
+          surfaces.push({points:[...crest,...helix(r*0.76,0.5).reverse()],shade:0})
+        } else detail(helix(r,0.25))
       }
     }
     return { body, threads, facing, at }
@@ -149,7 +158,7 @@ export function hardwareGeometry(p: Part, view: View, scale = Infinity) {
     const shaft = () => {
       const handle = Math.min(low*0.3,shank*0.46)
       bar.body([[0,handle],[l,handle]])
-      screw.body([[low*0.06,barrel*0.62],[low*0.6,barrel*0.62]])
+      screw.body([[0,barrel*0.5],[low*0.1,barrel*0.62],[low*0.6,barrel*0.62]])
       screw.body([[low*0.6,shank],[low,shank]])
       screw.body([[low,barrel*0.9],[high,barrel*0.9]])
       screw.body([[high,shank],[shoulder+0.5*travel,shank]])
@@ -165,19 +174,23 @@ export function hardwareGeometry(p: Part, view: View, scale = Infinity) {
     const tip = Math.min(l*0.22, g*1.7)
     const seat = l-Math.min(l*0.23, radius*(screw ? 1.05 : 0.32))
     const head = () => {
-      turn.body(screw ? [[seat,r],[l-(l-seat)*0.18,radius],[l,radius]] : [[seat,radius],[l,radius]])
+      turn.body(screw ? [[seat,r],[l-(l-seat)*0.18,radius],[l,radius]]
+        : [[seat,radius*0.91],[seat+(l-seat)*0.3,radius],[l-(l-seat)*0.25,radius],[l,radius*0.9]])
       if (turn.facing > 0 && radius*scale > 3) {
-        const count = screw ? 2 : 1
-        for (let i=0;i<count;i++) {
-          const angle = Math.PI*(i*0.5+0.2)
-          if (screw) detail([turn.at(l,radius*0.64,angle),turn.at(l,radius*0.64,angle+Math.PI)])
-          else detail(Array.from({length:25},(_,j) => turn.at(l,radius*0.76,tau*j/24)))
+        if (screw) {
+          const drive = [0,1,2,3].flatMap(i => {
+            const a = i*Math.PI/2 + 0.1
+            return [turn.at(l,radius*0.62,a-0.2),turn.at(l,radius*0.62,a+0.2),
+              turn.at(l,radius*0.23,a+Math.PI/4)]
+          })
+          surfaces.push({points:drive,shade:2})
         }
       }
     }
     const shaft = () => {
-      turn.body([[0,0],[tip,r],[seat,r]])
-      if (screw) turn.threads(tip,seat-(seat-tip)*0.1,r)
+      const core = screw && r*scale >= 4 && Math.abs(turn.facing) < 1 ? r*0.76 : r
+      turn.body([[0,0],[tip,core],[seat,core]])
+      if (screw) turn.threads(tip,seat-(seat-tip)*0.08,r,true)
     }
     if (turn.facing < 0) {head();shaft()} else {shaft();head()}
   }
