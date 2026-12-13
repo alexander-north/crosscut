@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { designPrompt, exampleJSON } from './designPrompt'
-import { ArrowUpRight, Box, Clock3, Ellipsis, Files, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Box, Clock3, Download, Ellipsis, Files, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Projection } from './drawing'
+import { downloadDesign } from './exportDesign'
 import { example } from './design'
 import { Account, Modal } from './ProjectBar'
 import type { Document, Projects } from './projects'
@@ -15,7 +16,7 @@ function Drawing({design}:{design:Design}) {
   </span>
 }
 
-type Action = {type:'New project'} | {type:'Rename'|'Delete'|'Save a copy';item:Document}
+type Action = {type:'New project'} | {type:'Rename'|'Delete'|'Duplicate';item:Document}
 const date = new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric'})
 
 export function Home({project:p,opened}:{project:Projects;opened?:()=>void}) {
@@ -35,7 +36,7 @@ export function Home({project:p,opened}:{project:Projects;opened?:()=>void}) {
   function show(action:Action){
     setMenu('')
     editJSON('');setPrompt('')
-    setName(action.type==='New project'?'':action.type==='Save a copy'?action.item.title.slice(0,153)+' (copy)':action.item.title)
+    setName(action.type==='New project'?'':action.type==='Duplicate'?action.item.title.slice(0,153)+' (copy)':action.item.title)
     setDialog(action)
   }
   async function enter(action:Promise<boolean>){
@@ -56,7 +57,7 @@ export function Home({project:p,opened}:{project:Projects;opened?:()=>void}) {
         finally {setChecking(false)}
         return
       }
-      case 'Save a copy': return enter(p.create({...dialog.item.design,title}))
+      case 'Duplicate': return enter(p.create({...dialog.item.design,title}))
       case 'Delete': if(await p.remove(dialog.item))close();return
       case 'Rename': if(await p.rename(dialog.item,title))close();return
     }
@@ -75,7 +76,7 @@ export function Home({project:p,opened}:{project:Projects;opened?:()=>void}) {
       </div>
       {p.drafts.map(draft=><div className="recovery" key={draft.key}>
         <Clock3/><span>Unsaved changes to <b>{draft.design.title}</b></span><div className="spacer"/>
-        <button onClick={()=>void enter(p.recover(draft))}>Recover as a copy</button>
+        <button onClick={()=>void enter(p.recover(draft))}>Recover project</button>
       </div>)}
       {p.ready&&<div className="gallery">
         {p.projects.map(item=><article key={item.id}>
@@ -88,7 +89,8 @@ export function Home({project:p,opened}:{project:Projects;opened?:()=>void}) {
             <div className="scrim" onClick={close}/>
             <div className="menu">
               <button onClick={()=>show({type:'Rename',item})}><Pencil/>Rename</button>
-              <button onClick={()=>show({type:'Save a copy',item})}><Files/>Save a copy</button>
+              <button onClick={()=>show({type:'Duplicate',item})}><Files/>Duplicate</button>
+              <button onClick={()=>{close(); downloadDesign(item.design)}}><Download/>Export as JSON</button>
               <button className="danger" onClick={()=>show({type:'Delete',item})}><Trash2/>Delete</button>
             </div>
           </>}

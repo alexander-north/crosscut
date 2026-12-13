@@ -4,7 +4,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { bodyLimit } from 'hono/body-limit'
 import * as oauth from 'oauth4webapi'
 import { z } from 'zod'
-import { hardwareTypes, size, type Design } from '../src/model'
+import { hardwareTypes, rotationSteps, size, type Design } from '../src/model'
 
 type Bindings = {
   DB: D1Database
@@ -190,6 +190,7 @@ const part = z.strictObject({
   id: partId, name, material: z.string().max(160), kind: z.enum(['board', 'hardware', 'reference']),
   length: dimension, width: dimension, thickness: dimension,
   hardware: z.enum(hardwareTypes).optional(), gauge: dimension.optional(),
+  rotation: z.array(z.enum(rotationSteps)).max(256).optional(),
   orientation: z.enum(['xyz', 'xzy', 'yxz', 'yzx', 'zxy', 'zyx']),
   x: coordinate, y: coordinate, z: coordinate,
   anchors: z.strictObject({ x: anchor, y: anchor, z: anchor }).optional(),
@@ -299,7 +300,7 @@ app.put('/api/projects/:id', async c => {
     const exists = await c.env.DB.prepare('SELECT 1 FROM revisions WHERE owner_id = ? AND id = ? LIMIT 1')
       .bind(owner, id).first()
     if (!exists) return c.json(missing, 404)
-    return c.json({ error: 'This project changed in another tab. Save a copy or reopen the latest revision.' }, 409)
+    return c.json({ error: 'This project changed in another tab. Return to Projects to recover your draft.' }, 409)
   }
   return c.json({ id, title: design.title, revision: revision + 1, updatedAt, design })
 })
