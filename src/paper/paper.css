@@ -116,6 +116,9 @@
 .cc-schedule { padding-inline: 14px; }
 .cc-schedule h3 {
   margin: 0;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--ink);
   height: 41px;
   display: flex;
   align-items: center;
