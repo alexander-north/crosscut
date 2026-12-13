@@ -4,6 +4,7 @@ import { anchors, axes, boxes, extent } from './geometry'
 import { useDrag, type Props } from './useDrag'
 import { usePan } from './usePan'
 import { Graphite, Hatch } from './Graphite'
+import { HardwareShape } from '../hardware/shape'
 
 const accent = '#087b71'
 
@@ -78,7 +79,9 @@ export function Projection(props: Props) {
         style={{cursor:preview ? 'grabbing' : enabled ? 'grab' : onSelect ? 'pointer' : undefined,
           touchAction:enabled ? 'none' : undefined}}>
         <title>{part.id} · {part.name}</title>
-        {faces.map(({axis, points}) => part.kind === 'board' && !print ?
+        {part.kind === 'hardware' ?
+          <HardwareShape part={part} view={view} x={x} y={y} active={active} print={print}/> :
+          faces.map(({axis, points}) => part.kind === 'board' && !print ?
           <Graphite key={axis} id={part.id} axis={axis} active={active} hatch={hatch}
             points={points.map(p=>({x:x(p.x),y:y(p.y)}))}/> :
           <polygon key={axis}
