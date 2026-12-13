@@ -22,7 +22,7 @@ export function Account({project:p}:{project:Projects}) {
   </a>:null
 }
 
-export function ProjectBar({project:p,blocked}:{blocked:boolean;project:Projects;opened?:()=>void}) {
+export function useProjectBar(p:Projects,blocked:boolean) {
  const [menu,set]=useState<''|'menu'|'rename'|'copy'|'print'>('')
  const [name,rename]=useState('')
  const [sheets,choose]=useState<PaperProps['sheets']>('both')
@@ -49,22 +49,27 @@ export function ProjectBar({project:p,blocked}:{blocked:boolean;project:Projects
    window.addEventListener('keydown',keys)
    return ()=>window.removeEventListener('keydown',keys)
  })
- return <>
- <header inert={blocked}>
- <button className="brand" title="All projects" aria-label="Crosscut · All projects" onClick={p.toHome}><img src="/mark.svg" alt="" width={32}/>Crosscut</button><i/>
- <div className="project"><button aria-label={'Project menu · '+title} onClick={()=>set(menu==='menu'?'':'menu')}><span>{title}</span><ChevronDown size={15}/></button>
+ const controls=<div className="project-controls" inert={blocked}>
+ <div className="project-info">
+  <div className="project"><button title={title} aria-expanded={menu==='menu'} aria-label={'Project menu · '+title} onClick={()=>set(menu==='menu'?'':'menu')}><span>{title}</span><ChevronDown size={15}/></button>
  {menu==='menu'&&<><div className="scrim" onClick={close}/><div className="menu">
  <button onClick={p.toHome}><FolderOpen/>All projects</button>
  <button onClick={()=>nameDialog(false)}><Pencil/>Rename…</button>
  <button onClick={()=>nameDialog(true)}><Files/>Save a copy…</button>
  </div></>}</div>
  <small className="saved" role="status">{p.saveError?'Unsaved':p.saving||p.dirty?'Saving…':'Rev '+rev+' · '+(p.account?'Saved':'On this device')}</small>
- <div className="spacer"/>
+ </div>
+ <div className="edit-controls">
  <button title="Undo" disabled={!p.canUndo} onClick={p.undo}><Undo2/></button>
  <button title="Redo" disabled={!p.canRedo} onClick={p.redo}><Redo2/></button>
  <i/><div className="switch">{(['in','mm'] as const).map(u=><button key={u} className={unit===u?'on':''} onClick={()=>p.commit({...p.design,unit:u})}>{u}</button>)}</div>
- <i/><Account project={p}/>
- <button disabled={!p.design.parts.length} title="Print drawings" className="primary" onClick={()=>set('print')}><Printer/><span className="word">Print</span></button></header>
+
+ </div></div>
+ const header=<>
+ <header inert={blocked}>
+ <button className="brand" title="All projects" aria-label="Crosscut · All projects" onClick={p.toHome}><img src="/mark.svg" alt="" width={32}/>Crosscut</button><div className="spacer"/>
+ <Account project={p}/>
+ <button disabled={!p.design.parts.length} title="Print drawings" className="double-outline" onClick={()=>set('print')}><Printer/>Print</button></header>
  {p.saveError&&<div className="save-failure" role="alert"><span>{p.saveError}</span>{p.needsLogin&&<button onClick={p.reauthenticate}>Sign in again</button>}<button onClick={()=>void p.flush()}><RefreshCw/>Retry</button><button onClick={()=>nameDialog(true)}><Files/>Save a copy</button></div>}
  {(menu==='rename'||menu==='copy')&&<Modal title={menu==='copy'?'Save a copy':'Rename project'} close={close}>
  <form onSubmit={async e=>{
@@ -80,7 +85,8 @@ export function ProjectBar({project:p,blocked}:{blocked:boolean;project:Projects
  <div className="bar"><button onClick={close}><X/>Close</button><div className="spacer"/>
  <select aria-label="Drawing sheets" value={sheets} onChange={e=>choose(e.target.value as typeof sheets)}>
  <option value="both">Both sheets</option><option value="concept">01 · Concept</option><option value="parts">02 · Parts</option>
- </select><div className="spacer"/><button className="primary" onClick={()=>window.print()}><Printer/>Print / PDF</button></div>
+ </select><div className="spacer"/><button className="double-outline" onClick={()=>window.print()}><Printer/>Print / PDF</button></div>
  <div className="pages"><Paper design={p.design} revision={rev} sheets={sheets}/></div></div>}
  </>
+ return {controls,header,menuOpen:!!menu}
 }

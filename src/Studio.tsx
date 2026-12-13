@@ -3,7 +3,7 @@ import { usePartEditor, ReviewChange } from './PartEditor'
 import { axes, resolve, move } from './design'
 import { ClipboardPaste, SquareTerminal } from 'lucide-react'
 import { flushSync } from 'react-dom'
-import { ProjectBar } from './ProjectBar'
+import { useProjectBar } from './ProjectBar'
 import { useProjects } from './projects'
 import { useState, useEffect, useRef, type ReactNode } from 'react'
 import {
@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { Projection } from './drawing'
 import { views, type Design, type Part, type View } from './model'
+import { pastePart, without } from './parts'
 import { useWorkspace } from './workspace'
 
 function Pane({
@@ -130,6 +131,46 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
     if (target) select(target.id)
   }
   const editor = usePartEditor({ design, part, apply, report })
+  const bar = useProjectBar(project,!!proposal || !!editor.dialog)
+  const clipboard=useRef<{source:Part;count:number}|null>(null)
+  const [notice,notify]=useState<{text:string;deleted?:boolean}|null>(null)
+  useEffect(()=>{
+    if(!notice)return
+    const timer=setTimeout(()=>notify(null),notice.deleted?4000:1800)
+    return ()=>clearTimeout(timer)
+  },[notice])
+  useEffect(()=>{
+    function shortcut(event:KeyboardEvent){
+      if(event.defaultPrevented||event.isComposing||event.altKey||event.shiftKey||bar.menuOpen||editor.dialog||proposal||preview||project.busy||!project.ready)return
+      if(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [role="dialog"]'))return
+      if(window.getSelection()?.toString())return
+      const modified=event.ctrlKey||event.metaKey
+      const key=event.key.toLowerCase()
+      if(modified && (key==='z'||key==='y'))notify(null)
+      if(event.repeat)return
+      if(!modified && key==='delete' && part){
+        event.preventDefault()
+        commit(without(design,part.id))
+        notify({text:part.id+' removed · Ctrl+Z to undo',deleted:true})
+      }else if(modified && key==='c' && part){
+        event.preventDefault()
+        clipboard.current={source:part,count:0}
+        notify({text:part.id+' copied · Ctrl+V to paste'})
+      }else if(modified && key==='v' && clipboard.current){
+        event.preventDefault()
+        const saved=clipboard.current
+        try{
+          const next=pastePart(design,saved.source,saved.count+1)
+          const copy=next.parts[next.parts.length-1]
+          saved.count++
+          apply(next,copy.id)
+          notify({text:copy.id+' pasted'})
+        }catch(error){report((error as Error).message)}
+      }
+    }
+    window.addEventListener('keydown',shortcut)
+    return ()=>window.removeEventListener('keydown',shortcut)
+  })
   const show = (proposal?.next.parts ?? preview ?? parts).filter((p) => !tools.hidden.has(p.id))
   useEffect(() => {
     const cancel = (e: KeyboardEvent) => {
@@ -152,13 +193,13 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
   }
   return (
     <div className="app" data-review={proposal ? 'true' : undefined}>
-      <ProjectBar blocked={!!proposal || !!editor.dialog} project={project} />
+      {bar.header}
       {(!project.ready || project.busy) && <div className="loading" aria-busy="true" />}
       <main style={tools.style} className={proposal ? 'reviewing' : ''}>
         <div ref={tools.paneArea} className="workspace" inert={!!proposal}>
-          <div className="bar">
-            <span>Drawing board</span>
-            <div className="spacer" />
+          <div className="bar editor-bar">
+            {bar.controls}
+            <div className="view-controls">
             {tools.controls}
             <i />
             {[LayoutGrid, Columns2, Rows2].map((Icon, j) => (
@@ -174,6 +215,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
                 <Icon />
               </button>
             ))}
+            </div>
           </div>
           {show.length ? (
             <div className={'panes ' + (full == null ? layout : 'single')}>
@@ -244,7 +286,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
               ) : (
                 <>
                   <h2>Start your drawing</h2>
-                  <button className="primary" onClick={() => editor.set('create')}>
+                  <button className="double-outline" onClick={() => editor.set('create')}>
                     <Plus />
                     Add board
                   </button>
@@ -253,7 +295,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
             </div>
           )}
           <footer>
-            <span>{part ? part.id + ' · ' + part.name : 'No selection'}</span>
+            <span aria-live="polite">{notice?.text??(part ? part.id + ' · ' + part.name : 'No selection')}</span>
             <div className="spacer" />
             {tools.zoom > 1 && <small className="pan-tip">Shift + drag to pan</small>}Grid ·{' '}
             {unit === 'in' ? '1/16″' : '1 mm'}
@@ -285,7 +327,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
                 <button title="Paste parts" onClick={() => editor.set('paste')}>
                   <ClipboardPaste />
                 </button>
-                <button className="primary" onClick={() => editor.set('create')}>
+                <button className="double-outline" onClick={() => editor.set('create')}>
                   <Plus />
                   Add part
                 </button>
@@ -301,7 +343,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
                         'part-line' + (p.id === part?.id ? ' chosen' : '') + (hidden ? ' muted' : '')
                       }
                     >
-                      <button aria-pressed={p.id === part?.id} title={p.name} onClick={() => choose(p)}>
+                      <button aria-pressed={p.id === part?.id} aria-keyshortcuts="Delete Control+C Control+V" title={p.name} onClick={() => choose(p)}>
                         {p.kind === 'board' ? (
                           <Cuboid />
                         ) : p.kind === 'hardware' ? (
