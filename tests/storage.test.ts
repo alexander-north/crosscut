@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict'
+import { createHash, generateKeyPairSync, sign } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { test, type TestContext } from 'node:test'
+import app from '../server/index'
+type Project = { id: string; revision: number; updatedAt: string; design: typeof design }
+
+// Run the production migration and SQL in memory. Only adapt the D1 methods
+// used by the app so tests need neither a Cloudflare account nor a network.
+function database(t: TestContext) {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  db.exec(readFileSync(new URL('../migrations/0001_private_projects.sql', import.meta.url), 'utf8'))
+  function prepare(sql: string) {
+    const statement = db.prepare(sql)
+    let args: SQLInputValue[] = []
+    return {
+      bind(...values: SQLInputValue[]) { args = values; return this },
+      first: () => statement.get(...args) ?? null,
+      all: () => ({ results: statement.all(...args) }),
+      run: () => ({ meta: statement.run(...args) }),
+    }
+  }
+  const DB = { prepare, batch: (statements: ReturnType<typeof prepare>[]) => statements.map(s => s.run()) }
+  return { db, DB: DB as unknown as D1Database }
+}
+
+const origin = 'https://studio.example'
+const issuer = 'https://identity.example/issuer'
+const key = generateKeyPairSync('ed25519')
+const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+
+// Fake the provider's HTTP boundaries but require actual signed ID tokens,
+// client authentication, nonce, state and S256 PKCE in the production flow.
+function setup(t: TestContext) {
+  const { db, DB } = database(t)
+  const env = {
+    APP_ORIGIN: origin, ISSUER: issuer, CLIENT_ID: 'test', CLIENT_SECRET: 'test-only',
+    SESSION_SECRET: crypto.randomUUID(), DB,
+  }
+  let claims: Record<string, unknown> = {}
+  let challenge = ''
+  let signatureValid = true
+  t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+    assert.equal(init.redirect, 'manual')
+    switch (String(input)) {
+      case issuer + '/.well-known/openid-configuration':
+        return Response.json({
+          issuer, authorization_endpoint: issuer + '/authorize',
+          token_endpoint: issuer + '/token', jwks_uri: issuer + '/jwks',
+        })
+      case issuer + '/jwks':
+        return Response.json({ keys: [{ ...key.publicKey.export({ format: 'jwk' }), kid: 'test' }] })
+      case issuer + '/token': {
+        const form = new URLSearchParams(String(init.body))
+        assert.equal(new Headers(init.headers).get('authorization'), 'Basic ' + btoa('test:test%2Donly'))
+        assert.equal(form.get('redirect_uri'), origin + '/auth/callback')
+        assert.equal(form.get('code'), 'code')
+        assert.equal(createHash('sha256').update(form.get('code_verifier')!).digest('base64url'), challenge)
+        const message = encode({ kid: 'test', alg: 'EdDSA' }) + '.' + encode(claims)
+        const signature = sign(null, Buffer.from(message + (signatureValid ? '' : 'invalid')), key.privateKey)
+        return Response.json({
+          access_token: 'unused', token_type: 'Bearer', id_token: message + '.' + signature.toString('base64url'),
+        })
+      }
+      default: throw new Error('Unexpected request')
+    }
+  })
+
+  async function request(path: string, cookie = '', method = 'GET', body?: unknown, from = origin) {
+    return app.request(origin + path, {
+      method, headers: { Origin: from, Cookie: cookie, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }, env)
+  }
+  async function begin(sub: string, overrides: Record<string, unknown> = {}, signed = true) {
+    const start = await request('/auth/login')
+    const url = new URL(start.headers.get('location')!)
+    assert.equal(url.origin + url.pathname, issuer + '/authorize')
+    const params = url.searchParams
+    assert.equal(params.get('code_challenge_method'), 'S256')
+    assert.equal(params.get('redirect_uri'), origin + '/auth/callback')
+    assert.equal(params.get('response_type'), 'code')
+    assert.ok(params.get('state') && params.get('nonce'))
+    challenge = params.get('code_challenge')!
+    const now = Math.floor(Date.now() / 1000)
+    signatureValid = signed
+    claims = { iss: issuer, sub, name: 'Same name', nonce: params.get('nonce'), aud: 'test',
+      iat: now, exp: now + 300, ...overrides }
+    return { path: '/auth/callback?code=code&state=' + params.get('state'),
+      token: start.headers.get('set-cookie')!.split(';')[0] }
+  }
+
+  async function login(sub: string) {
+    const { path, token } = await begin(sub)
+    const finish = await request(path, token)
+    assert.equal(finish.headers.get('location'), '/')
+    const cookie = finish.headers.getSetCookie().find(value => value.startsWith('__Host-crosscut='))!
+    assert.match(cookie, /HttpOnly/)
+    assert.match(cookie, /Secure/)
+    assert.match(cookie, /SameSite=Lax/i)
+    return cookie.split(';')[0]
+  }
+  return { db, env, begin, login, request }
+}
+
+const board = { id: 'A', name: 'Rail', material: 'Ash', kind: 'board', length: 22.25, width: 2,
+  thickness: 0.75, orientation: 'xyz', x: -2.5, y: 0, z: 1 }
+const design = { title: 'Tray', unit: 'in', parts: [board] }
+
+test('sign-in binds a one-time attempt to the browser and verifies the ID token', async t => {
+  const { begin, request, db } = setup(t)
+  const { path, token } = await begin('alex')
+  const failed = async (path: string, cookie: string) => {
+    const response = await request(path, cookie)
+    assert.equal(response.headers.get('location'), '/?auth=error')
+    assert.doesNotMatch(response.headers.get('set-cookie') ?? '', /__Host-crosscut=/)
+  }
+  await failed(path, '')
+  await failed(path + 'wrong', token)
+  assert.equal((await request(path, token)).headers.get('location'), '/')
+  await failed(path, token)
+  for (const overrides of [{ aud: 'other' }, { iss: 'wrong' }, { sub: '' }, { nonce: 'wrong' }, { exp: 1 }]) {
+    const attempt = await begin('other', overrides)
+    await failed(attempt.path, attempt.token)
+  }
+  const unsigned = await begin('third', {}, false)
+  await failed(unsigned.path, unsigned.token)
+  const expired = await begin('expired')
+  db.exec('UPDATE sign_ins SET expires_at = 0')
+  await failed(expired.path, expired.token)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM users').get()?.n, 1)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM sessions').get()?.n, 1)
+})
+
+test('sessions are private, expire, and can be revoked by the app', async t => {
+  const { db, request, login, env } = setup(t)
+  const session = async (cookie = '') => (await request('/api/session', cookie)).json() as Promise<{user:{id:string;name:string} | null}>
+  assert.deepEqual(await session(), { user: null, signIn: true })
+  const preview = 'https://preview.example'
+  assert.deepEqual(await (await app.request(preview + '/api/session', {}, env)).json(),
+    { user: null, signIn: false })
+  assert.equal((await app.request(preview + '/auth/login', {}, env)).status, 403)
+  assert.equal((await request('/api/projects')).status, 401)
+  assert.equal((await request('/api/projects', '', 'POST', { design })).status, 401)
+  const first = await login('owner')
+  const user = (await session(first)).user
+  assert.ok(user?.id)
+  assert.equal(user.name, 'Same name')
+  assert.equal((await request('/auth/logout', first, 'POST', undefined, 'https://other.example')).status, 403)
+  assert.deepEqual((await session(first)).user, user)
+  assert.equal((await request('/auth/logout', first, 'POST')).status, 200)
+  assert.deepEqual(await session(first), { user: null, signIn: true })
+  const next = await login('owner')
+  assert.deepEqual((await session(next)).user, user)
+  db.exec('UPDATE sessions SET expires_at = 0')
+  assert.deepEqual(await session(next), { user: null, signIn: true })
+  const last = await login('owner')
+  env.SESSION_SECRET = crypto.randomUUID()
+  assert.deepEqual(await session(last), { user: null, signIn: true })
+})
+
+test('only the owner can list, reopen, update and copy a design across sessions', async t => {
+  const { request, login, db } = setup(t)
+  const alice = await login('alice')
+  const bob = await login('bob')
+  const path = '/api/projects'
+  const created = await request(path, alice, 'POST', { design })
+  assert.equal(created.status, 201)
+  const project = await created.json() as Project
+  const url = path + '/' + project.id
+  assert.equal(project.revision, 1)
+  assert.deepEqual(project.design, design)
+  const edited = { ...design, title: 'Tray 2', unit: 'mm' }
+  const update = { design: edited, revision: 1 }
+  assert.deepEqual(await (await request(path, bob)).json(), { projects: [] })
+  assert.equal((await request(url, bob)).status, 404)
+  assert.equal((await request(url, bob, 'PUT', update)).status, 404)
+  assert.equal((await request(url, alice, 'PUT', update, 'https://other.example')).status, 403)
+  const second = await request(url, alice, 'PUT', update)
+  assert.equal(second.status, 200)
+  assert.equal((await request(url, alice, 'PUT', update)).status, 409)
+  const aliceAgain = await login('alice')
+  const reopened = await request(url, aliceAgain)
+  assert.match(reopened.headers.get('cache-control')!, /no-store/)
+  const current = await reopened.json() as Project
+  assert.equal(current.revision, 2)
+  assert.deepEqual(current.design, edited)
+  assert.deepEqual(await (await request(path, aliceAgain)).json(), { projects: [
+    { id: project.id, title: edited.title, revision: 2, updatedAt: current.updatedAt },
+  ] })
+  const copy = await (await request(path, aliceAgain, 'POST', { design: edited })).json() as Project
+  assert.notEqual(copy.id, project.id)
+  assert.equal(copy.revision, 1)
+  assert.deepEqual(copy.design, edited)
+  const original = db.prepare('SELECT document FROM revisions WHERE id = ? AND revision = 1').get(project.id)
+  assert.deepEqual(JSON.parse(String(original?.document)), design)
+})
+
+test('invalid measurements, IDs and placement cannot replace the last valid drawing', async t => {
+  const { request, login } = setup(t)
+  const cookie = await login('owner')
+  const link = (target: string) => ({ target, from: 0, to: 0, offset: 0 })
+  const second = { ...board, id: 'B', anchors: { x: link('A') } }
+  const linked = { ...design, parts: [board, second] }
+  const first = await request('/api/projects', cookie, 'POST', { design: linked })
+  const path = '/api/projects/' + (await first.json() as Project).id
+  for (const parts of [
+    [board, board], [{ ...board, length: 0 }], [{ ...board, thickness: -1 }], [second],
+    [board, { ...second, x: 100 }], [{ ...board, anchors: { z: link('B') } }, second],
+  ]) {
+    const response = await request(path, cookie, 'PUT', { revision: 1, design: { ...design, parts } })
+    assert.equal(response.status, 400)
+  }
+  assert.deepEqual((await (await request(path, cookie)).json() as Project).design, linked)
+})
