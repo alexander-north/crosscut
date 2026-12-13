@@ -55,9 +55,10 @@ export function boxes(parts: Part[], view: View) {
       for (const other of items) {
         if (other.right <= item.left || other.left >= item.right ||
             other.top >= item.bottom || other.bottom <= item.top) continue
-        const behind = axes.some(a => eye[a] > 0 ? other.max[a] <= item.part[a] + 1e-9
-          : eye[a] < 0 && other.part[a] >= item.max[a] - 1e-9)
-        if (behind) paint(other)
+        const behind = (b: typeof item, front: typeof item) => axes.some(a =>
+          eye[a] > 0 ? b.max[a] <= front.part[a] + 1e-9 :
+          eye[a] < 0 && b.part[a] >= front.max[a] - 1e-9)
+        if (behind(other, item) && !behind(item, other)) paint(other)
       }
     }
     ordered.push(item)
@@ -65,4 +66,49 @@ export function boxes(parts: Part[], view: View) {
   items.filter(b => b.part.kind === 'reference').forEach(paint)
   items.forEach(paint)
   return ordered
+}
+
+export type Projected = ReturnType<typeof boxes>[number]
+
+export function extent(objects: Projected[]) {
+  return bounds(objects.flatMap(b => [{ x:b.left, y:b.top }, { x:b.right, y:b.bottom }]))
+}
+
+// A point lies in a projected face iff the signed distances to each
+// consecutive oriented edge all have the same sign.
+function covers(face: XY[], point: XY) {
+  const cross = face.map((p,i) => {
+    const q = face[(i+1)%4]
+    return (point.x-p.x)*(q.y-p.y) - (point.y-p.y)*(q.x-p.x)
+  })
+  return cross.every(n => n >= 0) || cross.every(n => n <= 0)
+}
+
+// Pick a leader endpoint on a visible face rather than labelling the
+// center of an object that may be hidden behind a different board.
+export function anchors(items: Projected[]) {
+  const visible = items.map((item, index) => {
+    const above = items.slice(index+1).filter(b => b.part.kind !== 'reference')
+    const targets: XY[] = []
+    for (const {points: [p,q,,s]} of item.faces) {
+      for (const u of [.5,.2,.8,.05,.95]) for (const v of [.5,.2,.8,.05,.95]) {
+        const point = {
+          x:p.x + (q.x-p.x)*u + (s.x-p.x)*v,
+          y:p.y + (q.y-p.y)*u + (s.y-p.y)*v,
+        }
+        if (!above.some(b => point.x >= b.left && point.x <= b.right &&
+          point.y >= b.top && point.y <= b.bottom && b.faces.some(f => covers(f.points,point)))) {
+          targets.push(point)
+        }
+      }
+    }
+    return { id:item.part.id, center:(item.left+item.right)/2, targets }
+  }).filter(b => b.targets.length).sort((a,b) => a.center - b.center)
+  const {left, right, top} = extent(items)
+  return visible.map(({id, targets}, i) => {
+    const label = left + (right-left)*(i+.5)/visible.length
+    const cost = (p: XY) => Math.abs(p.x-label) + (p.y-top)*.12
+    const point = targets.reduce((best,p) => cost(p) < cost(best) ? p : best)
+    return { id, point, label }
+  })
 }
