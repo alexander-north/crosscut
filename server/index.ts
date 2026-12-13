@@ -173,3 +173,113 @@ app.use('/api/projects/*', async (c, next) => {
 app.use('/api/projects/*', bodyLimit({
   maxSize: 1024 * 1024, onError: c => c.json({ error: 'Project exceeds 1 MB.' }, 413),
 }))
+
+const coordinate = z.number().min(-1_000_000).max(1_000_000)
+const dimension = z.number().positive().max(1_000_000)
+const name = z.string().max(160).regex(/\S/)
+const partId = z.string().max(80).regex(/\S/)
+const alignment = z.literal([0, 0.5, 1])
+const anchor = z.strictObject({ target: partId, from: alignment, to: alignment, offset: coordinate }).optional()
+const part = z.strictObject({
+  id: partId, name, material: z.string().max(160), kind: z.enum(['board', 'hardware', 'reference']),
+  length: dimension, width: dimension, thickness: dimension,
+  orientation: z.enum(['xyz', 'xzy', 'yxz', 'yzx', 'zxy', 'zyx']),
+  x: coordinate, y: coordinate, z: coordinate,
+  anchors: z.strictObject({ x: anchor, y: anchor, z: anchor }).optional(),
+})
+
+function validPlacement(parts: z.infer<typeof part>[]) {
+  const byId = new Map(parts.map(p => [p.id, p]))
+  if (byId.size !== parts.length) return false
+  const visiting = new Set<string>()
+  const checked = new Set<string>()
+  function visit(p: z.infer<typeof part>): boolean {
+    if (checked.has(p.id)) return true
+    if (visiting.has(p.id)) return false
+    visiting.add(p.id)
+    for (const axis of ['x', 'y', 'z'] as const) {
+      const link = p.anchors?.[axis]
+      if (!link) continue
+      const target = byId.get(link.target)
+      if (!target || !visit(target)) return false
+      const expected = target[axis] + size(target)[axis] * link.to - size(p)[axis] * link.from + link.offset
+      if (Math.abs(p[axis] - expected) > 1e-7) return false
+    }
+    visiting.delete(p.id)
+    checked.add(p.id)
+    return true
+  }
+  return parts.every(visit)
+}
+
+const designSchema: z.ZodType<Design> = z.strictObject({
+  title: name, unit: z.enum(['in', 'mm']), parts: z.array(part).max(500).refine(validPlacement),
+})
+const createRequest = z.strictObject({ design: designSchema })
+const updateRequest = createRequest.extend({ revision: z.number().int().positive() })
+
+app.get('/api/projects', async c => {
+  // SQLite's sole MAX aggregate picks all ungrouped columns from the same
+  // row. The primary key guarantees there is exactly one latest revision.
+  const { results } = await c.env.DB.prepare(`
+    SELECT id, title, MAX(revision) AS revision, updated_at AS updatedAt
+    FROM revisions WHERE owner_id = ? GROUP BY id ORDER BY updated_at DESC, id
+  `).bind(c.get('user').id).all()
+  return c.json({ projects: results })
+})
+
+const missing = { error: 'Project not found.' }
+
+app.get('/api/projects/:id', async c => {
+  const row = await c.env.DB.prepare(`
+    SELECT id, title, revision, updated_at AS updatedAt, document
+    FROM revisions WHERE owner_id = ? AND id = ? ORDER BY revision DESC LIMIT 1
+  `).bind(c.get('user').id, c.req.param('id')).first<{
+    id: string; title: string; revision: number; updatedAt: string; document: string
+  }>()
+  if (!row) return c.json(missing, 404)
+  const { document, ...summary } = row
+  return c.json({ ...summary, design: JSON.parse(document) })
+})
+
+async function jsonBody(c: Context<Env>) {
+  if (c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return null
+  return c.req.json().catch(() => null)
+}
+
+const invalid = { error: 'Check the project name, part IDs, measurements and placement links.' }
+
+app.post('/api/projects', async c => {
+  const parsed = createRequest.safeParse(await jsonBody(c))
+  if (!parsed.success) return c.json(invalid, 400)
+  const { design } = parsed.data
+  const id = crypto.randomUUID()
+  const updatedAt = new Date().toISOString()
+  await c.env.DB.prepare(`
+    INSERT INTO revisions (owner_id, id, revision, title, updated_at, document) VALUES (?,?,1,?,?,?)
+  `).bind(c.get('user').id, id, design.title, updatedAt, JSON.stringify(design)).run()
+  return c.json({ id, title: design.title, revision: 1, updatedAt, design }, 201)
+})
+
+app.put('/api/projects/:id', async c => {
+  const parsed = updateRequest.safeParse(await jsonBody(c))
+  if (!parsed.success) return c.json(invalid, 400)
+  const { design, revision } = parsed.data
+  const owner = c.get('user').id
+  const id = c.req.param('id')
+  const updatedAt = new Date().toISOString()
+  // Owner check, compare and append are a single statement. Two tabs
+  // attempting to save the same base revision can't overwrite each other.
+  const result = await c.env.DB.prepare(`
+    INSERT INTO revisions (owner_id, id, revision, title, updated_at, document)
+    SELECT ?, ?, ?, ?, ?, ?
+    WHERE (SELECT MAX(revision) FROM revisions WHERE owner_id = ? AND id = ?) = ?
+  `).bind(owner, id, revision + 1, design.title, updatedAt, JSON.stringify(design), owner, id, revision).run()
+  if (!result.meta.changes) {
+    const exists = await c.env.DB.prepare('SELECT 1 FROM revisions WHERE owner_id = ? AND id = ? LIMIT 1')
+      .bind(owner, id).first()
+    if (!exists) return c.json(missing, 404)
+    return c.json({ error: 'This project changed in another tab. Save a copy or reopen the latest revision.' }, 409)
+  }
+  return c.json({ id, title: design.title, revision: revision + 1, updatedAt, design })
+})
