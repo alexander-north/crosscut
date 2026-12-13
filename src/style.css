@@ -404,7 +404,6 @@ textarea {
   gap: 16px;
 }
 @media (max-width: 900px) {
-
   .bar {
     padding: 0 8px;
   }
@@ -844,55 +843,173 @@ main:has(.divider.dragging) {
   }
 }
 /* Document and view controls share a single row while space permits. */
-.app>header{height:56px;padding-inline:16px;gap:12px}
-.app>header .brand{padding:4px 0;font-size:20px;gap:9px}
-button.double-outline,.bar button.double-outline{
-  border:3px double #48857e;
-  background:white;
-  color:#165e56;
-  padding:5px 10px;
-  font-size:13px;
-  font-weight:540;
-  border-radius:7px;
+.app > header {
+  height: 56px;
+  padding-inline: 16px;
+  gap: 12px;
 }
-button.double-outline:not(:disabled):hover{background:var(--sea);border-color:var(--teal)}
-button.double-outline:disabled{opacity:.55}
-.project-controls,.project-info,.edit-controls,.view-controls{
- display:flex;align-items:center;min-width:0;gap:3px
+.app > header .brand {
+  padding: 4px 0;
+  font-size: 20px;
+  gap: 9px;
 }
-.editor-bar{gap:15px;padding-inline:12px}
-.editor-bar .project-controls{flex:1;gap:14px}
-.editor-bar .project-info{gap:8px}
-.editor-bar .project>button{font-size:15px;font-weight:620;max-width:min(32cqw,375px,100%);color:inherit;padding-inline:6px}
-.editor-bar .project .menu button{color:inherit;font-size:13px}
-.editor-bar .project-info .saved{white-space:nowrap;flex:none;font-size:11.5px;color:var(--dim)}
-.edit-controls,.view-controls{flex-shrink:0}
-.edit-controls{margin-left:auto}
-.editor-bar .switch button.on{color:var(--teal)}
-.editor-bar .view-controls{border-left:1px solid var(--line);padding-left:13px}
-.editor-bar i{margin:0 5px}
-@container(max-width:895px){
- .editor-bar{gap:9px}
- .editor-bar .view-controls{padding-left:9px}
- .editor-bar .project-controls{gap:6px}
- .editor-bar .project-info{display:block}
- .editor-bar .project>button{padding-block:0;max-width:100%;font-size:14px}
- .editor-bar .project-info .saved{display:block;padding-left:6px;margin-top:2px;font-size:10.5px}
- .editor-bar button{padding-inline:6px}
+button.double-outline,
+.bar button.double-outline {
+  border: 3px double #48857e;
+  background: white;
+  color: #165e56;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 540;
+  border-radius: 7px;
 }
-@container(max-width:665px){
- .workspace>.editor-bar{height:auto;flex-wrap:wrap;gap:0;padding:6px 10px}
- .editor-bar .project-controls{flex-basis:100%}
- .editor-bar .view-controls{flex-basis:100%;border:0;border-top:1px solid var(--line);padding:4px 0 0;margin-top:5px}
- .editor-bar .view-controls i:last-of-type{margin-left:auto}
- .editor-bar i{margin-inline:3px}
- .editor-bar .edit-controls{gap:0}
- .editor-bar .switch button{min-width:30px}
+button.double-outline:not(:disabled):hover {
+  background: var(--sea);
+  border-color: var(--teal);
 }
-@media(max-width:480px){
- .app>header{padding-inline:10px;gap:4px}
- .app>header .brand{font-size:17px;gap:6px}
- .app>header .brand img{width:26px}
- .app>header button.double-outline{padding-inline:7px}
- .app>header .user{max-width:62px}
+button.double-outline:disabled {
+  opacity: 0.55;
+}
+.project-controls,
+.project-info,
+.edit-controls,
+.view-controls {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 3px;
+}
+.editor-bar {
+  gap: 15px;
+  padding-inline: 12px;
+}
+.editor-bar .project-controls {
+  flex: 1;
+  gap: 14px;
+}
+.editor-bar .project-info {
+  gap: 8px;
+}
+.editor-bar .project > button {
+  font-size: 15px;
+  font-weight: 620;
+  max-width: min(32cqw, 375px, 100%);
+  color: inherit;
+  padding-inline: 6px;
+}
+.editor-bar .project .menu button {
+  color: inherit;
+  font-size: 13px;
+}
+.editor-bar .project-info .saved {
+  white-space: nowrap;
+  flex: none;
+  font-size: 11.5px;
+  color: var(--dim);
+}
+.edit-controls,
+.view-controls {
+  flex-shrink: 0;
+}
+.edit-controls {
+  margin-left: auto;
+}
+.editor-bar .switch button.on {
+  color: var(--teal);
+}
+.editor-bar .view-controls {
+  border-left: 1px solid var(--line);
+  padding-left: 13px;
+}
+.editor-bar i {
+  margin: 0 5px;
+}
+@container (max-width:895px) {
+  .editor-bar {
+    gap: 9px;
+  }
+  .editor-bar .view-controls {
+    padding-left: 9px;
+  }
+  .editor-bar .project-controls {
+    gap: 6px;
+  }
+  .editor-bar .project-info {
+    display: block;
+  }
+  .editor-bar .project > button {
+    padding-block: 0;
+    max-width: 100%;
+    font-size: 14px;
+  }
+  .editor-bar .project-info .saved {
+    display: block;
+    padding-left: 6px;
+    margin-top: 2px;
+    font-size: 10.5px;
+  }
+  .editor-bar button {
+    padding-inline: 6px;
+  }
+}
+@container (max-width:665px) {
+  .workspace > .editor-bar {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 0;
+    padding: 6px 10px;
+  }
+  .editor-bar .project-controls {
+    flex-basis: 100%;
+  }
+  .editor-bar .view-controls {
+    flex-basis: 100%;
+    border: 0;
+    border-top: 1px solid var(--line);
+    padding: 4px 0 0;
+    margin-top: 5px;
+  }
+  .editor-bar .view-controls i:last-of-type {
+    margin-left: auto;
+  }
+  .editor-bar i {
+    margin-inline: 3px;
+  }
+  .editor-bar .edit-controls {
+    gap: 0;
+  }
+  .editor-bar .switch button {
+    min-width: 30px;
+  }
+}
+@media (max-width: 480px) {
+  .app > header {
+    padding-inline: 10px;
+    gap: 4px;
+  }
+  .app > header .brand {
+    font-size: 17px;
+    gap: 6px;
+  }
+  .app > header .brand img {
+    width: 26px;
+  }
+  .app > header button.double-outline {
+    padding-inline: 7px;
+  }
+  .app > header .user {
+    max-width: 62px;
+  }
+}
+.part-line code {
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+.inspector .row h2 {
+  overflow-wrap: anywhere;
+}
+.relation label.field {
+  overflow-wrap: anywhere;
 }

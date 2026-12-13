@@ -131,45 +131,63 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
     if (target) select(target.id)
   }
   const editor = usePartEditor({ design, part, apply, report })
-  const bar = useProjectBar(project,!!proposal || !!editor.dialog)
-  const clipboard=useRef<{source:Part;count:number}|null>(null)
-  const [notice,notify]=useState<{text:string;deleted?:boolean}|null>(null)
-  useEffect(()=>{
-    if(!notice)return
-    const timer=setTimeout(()=>notify(null),notice.deleted?4000:1800)
-    return ()=>clearTimeout(timer)
-  },[notice])
-  useEffect(()=>{
-    function shortcut(event:KeyboardEvent){
-      if(event.defaultPrevented||event.isComposing||event.altKey||event.shiftKey||bar.menuOpen||editor.dialog||proposal||preview||project.busy||!project.ready)return
-      if(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [role="dialog"]'))return
-      if(window.getSelection()?.toString())return
-      const modified=event.ctrlKey||event.metaKey
-      const key=event.key.toLowerCase()
-      if(modified && (key==='z'||key==='y'))notify(null)
-      if(event.repeat)return
-      if(!modified && key==='delete' && part){
+  const bar = useProjectBar(project, !!proposal || !!editor.dialog)
+  const clipboard = useRef<{ source: Part; count: number } | null>(null)
+  const [notice, notify] = useState<{ text: string; deleted?: boolean } | null>(null)
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => notify(null), notice.deleted ? 4000 : 1800)
+    return () => clearTimeout(timer)
+  }, [notice])
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        event.shiftKey ||
+        bar.menuOpen ||
+        editor.dialog ||
+        proposal ||
+        preview ||
+        project.busy ||
+        !project.ready
+      )
+        return
+      if (
+        event.target instanceof Element &&
+        event.target.closest('input, textarea, select, [contenteditable], [role="dialog"]')
+      )
+        return
+      if (window.getSelection()?.toString()) return
+      const modified = event.ctrlKey || event.metaKey
+      const key = event.key.toLowerCase()
+      if (modified && (key === 'z' || key === 'y')) notify(null)
+      if (event.repeat) return
+      if (!modified && key === 'delete' && part) {
         event.preventDefault()
-        commit(without(design,part.id))
-        notify({text:part.id+' removed · Ctrl+Z to undo',deleted:true})
-      }else if(modified && key==='c' && part){
+        commit(without(design, part.id))
+        notify({ text: part.id + ' removed · Ctrl+Z to undo', deleted: true })
+      } else if (modified && key === 'c' && part) {
         event.preventDefault()
-        clipboard.current={source:part,count:0}
-        notify({text:part.id+' copied · Ctrl+V to paste'})
-      }else if(modified && key==='v' && clipboard.current){
+        clipboard.current = { source: part, count: 0 }
+        notify({ text: part.id + ' copied · Ctrl+V to paste' })
+      } else if (modified && key === 'v' && clipboard.current) {
         event.preventDefault()
-        const saved=clipboard.current
-        try{
-          const next=pastePart(design,saved.source,saved.count+1)
-          const copy=next.parts[next.parts.length-1]
+        const saved = clipboard.current
+        try {
+          const next = pastePart(design, saved.source, saved.count + 1)
+          const copy = next.parts[next.parts.length - 1]
           saved.count++
-          apply(next,copy.id)
-          notify({text:copy.id+' pasted'})
-        }catch(error){report((error as Error).message)}
+          apply(next, copy.id)
+          notify({ text: copy.id + ' pasted' })
+        } catch (error) {
+          report((error as Error).message)
+        }
       }
     }
-    window.addEventListener('keydown',shortcut)
-    return ()=>window.removeEventListener('keydown',shortcut)
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
   })
   const show = (proposal?.next.parts ?? preview ?? parts).filter((p) => !tools.hidden.has(p.id))
   useEffect(() => {
@@ -200,21 +218,21 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
           <div className="bar editor-bar">
             {bar.controls}
             <div className="view-controls">
-            {tools.controls}
-            <i />
-            {[LayoutGrid, Columns2, Rows2].map((Icon, j) => (
-              <button
-                key={j}
-                title={['Four views', 'Side by side', 'Stacked'][j]}
-                className={layout === ['grid', 'columns', 'rows'][j] && full == null ? 'active' : ''}
-                onClick={() => {
-                  layoutSet(['grid', 'columns', 'rows'][j])
-                  expand(null)
-                }}
-              >
-                <Icon />
-              </button>
-            ))}
+              {tools.controls}
+              <i />
+              {[LayoutGrid, Columns2, Rows2].map((Icon, j) => (
+                <button
+                  key={j}
+                  title={['Four views', 'Side by side', 'Stacked'][j]}
+                  className={layout === ['grid', 'columns', 'rows'][j] && full == null ? 'active' : ''}
+                  onClick={() => {
+                    layoutSet(['grid', 'columns', 'rows'][j])
+                    expand(null)
+                  }}
+                >
+                  <Icon />
+                </button>
+              ))}
             </div>
           </div>
           {show.length ? (
@@ -295,7 +313,9 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
             </div>
           )}
           <footer>
-            <span aria-live="polite">{notice?.text??(part ? part.id + ' · ' + part.name : 'No selection')}</span>
+            <span aria-live="polite">
+              {notice?.text ?? (part ? part.id + ' · ' + part.name : 'No selection')}
+            </span>
             <div className="spacer" />
             {tools.zoom > 1 && <small className="pan-tip">Shift + drag to pan</small>}Grid ·{' '}
             {unit === 'in' ? '1/16″' : '1 mm'}
@@ -343,7 +363,12 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
                         'part-line' + (p.id === part?.id ? ' chosen' : '') + (hidden ? ' muted' : '')
                       }
                     >
-                      <button aria-pressed={p.id === part?.id} aria-keyshortcuts="Delete Control+C Control+V" title={p.name} onClick={() => choose(p)}>
+                      <button
+                        aria-pressed={p.id === part?.id}
+                        aria-keyshortcuts="Delete Control+C Control+V"
+                        title={p.name}
+                        onClick={() => choose(p)}
+                      >
                         {p.kind === 'board' ? (
                           <Cuboid />
                         ) : p.kind === 'hardware' ? (

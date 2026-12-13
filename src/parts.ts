@@ -19,27 +19,28 @@ export const edges = {
 export function nextId(parts: Part[], kind: Part['kind']) {
   const prefix = { board: 'A', hardware: 'B', reference: 'R' }[kind]
   // Imported IDs can be words, or contain numeric-looking text such as A1e9.
-  const ids = new Set(parts.map(p=>p.id.toUpperCase()))
-  let highest=0
-  for(const id of ids){
-    if(id.startsWith(prefix) && /^[0-9]{1,6}$/.test(id.slice(1))) highest=Math.max(highest,Number(id.slice(1)))
+  const ids = new Set(parts.map((p) => p.id.toUpperCase()))
+  let highest = 0
+  for (const id of ids) {
+    if (id.startsWith(prefix) && /^[0-9]{1,6}$/.test(id.slice(1)))
+      highest = Math.max(highest, Number(id.slice(1)))
   }
-  let n=highest+1
-  while(ids.has(prefix+String(n).padStart(2,'0'))) n++
-  return prefix+String(n).padStart(2,'0')
+  let n = highest + 1
+  while (ids.has(prefix + String(n).padStart(2, '0'))) n++
+  return prefix + String(n).padStart(2, '0')
 }
 
-export function pastePart(design:Design,source:Part,ordinal:number){
-  const step=ordinal/ticks(design.unit)
-  const copy:Part={
+export function pastePart(design: Design, source: Part, ordinal: number) {
+  const step = ordinal / ticks(design.unit)
+  const copy: Part = {
     ...source,
     // Copies have their own coordinates, even when the source followed a parent.
-    anchors:undefined,
-    name:source.name.slice(0,155)+' copy',
-    id:nextId([...design.parts,source],source.kind),
-    x:source.x+step,
+    anchors: undefined,
+    name: source.name.slice(0, 155) + ' copy',
+    id: nextId([...design.parts, source], source.kind),
+    x: source.x + step,
   }
-  return resolve({...design,parts:[...design.parts,copy]})
+  return resolve({ ...design, parts: [...design.parts, copy] })
 }
 export function newBoard(parts: Part[], source?: Part, unit: Unit = 'in'): Part {
   const id = nextId(parts, source?.kind ?? 'board')
