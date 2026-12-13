@@ -1,11 +1,10 @@
 import {useState,useEffect, type ReactNode} from 'react'
-import {Undo2,Redo2,ChevronDown,Printer,Save,FolderOpen,Files,FilePlus2,Box,LogOut,X,ArrowUpRight} from 'lucide-react'
-import {type useProjects,fresh} from './projects'
-import {example} from './design'
-import type { PaperProps } from './model'
+import {Undo2,Redo2,ChevronDown,Printer,FolderOpen,Files,LogOut,X,ArrowUpRight,Pencil,RefreshCw} from 'lucide-react'
+import type {Projects} from './projects'
+import type {PaperProps} from './model'
 import {Paper} from './paper'
 
-export function Modal({title,close,children}:{title:string;close:()=>void;children:ReactNode}){
+export function Modal({title,close,children}:{title:string;close:()=>void;children:ReactNode}) {
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}} onKeyDown={e=>{if(e.key==='Escape')close()}}>
   <section className="dialog" role="dialog" aria-modal="true" aria-label={title}>
    <div className="row"><h2>{title}</h2><div className="spacer"/><button title="Close" onClick={close}><X/></button></div>
@@ -13,20 +12,24 @@ export function Modal({title,close,children}:{title:string;close:()=>void;childr
   </section>
  </div>
 }
-export function ProjectBar({project:p,opened,blocked}:{blocked:boolean;project:ReturnType<typeof useProjects>;opened:()=>void}){
- const [menu,set]=useState<''|'menu'|'save'|'copy'|'open'|'print'>('')
+
+export function Account({project:p}:{project:Projects}) {
+ return p.account?<button title={p.account.name+' · Sign out'} onClick={p.logout}>
+  <span className="user">{p.account.name}</span><LogOut/>
+ </button>:p.signIn?<button onClick={p.login}>Sign in</button>:location.hostname.endsWith('.workers.dev')?
+  <a className="site" title="Open the sign-in site. Local projects stay on this hostname." href="https://crosscut.northstarsoftware.com" target="_blank" rel="noreferrer">
+   Account site <ArrowUpRight size={13}/>
+  </a>:null
+}
+
+export function ProjectBar({project:p,blocked}:{blocked:boolean;project:Projects;opened?:()=>void}) {
+ const [menu,set]=useState<''|'menu'|'rename'|'copy'|'print'>('')
  const [name,rename]=useState('')
  const [sheets,choose]=useState<PaperProps['sheets']>('both')
  const {unit,title}=p.design
  const close=()=>set('')
  const rev=p.dirty?0:p.doc.revision
- function safe(){return !p.dirty||confirm('Leave your unsaved changes? Cancel to save them first.')}
- function newProject(sample:boolean){
-  if(!safe())return
-  p.replace(fresh(sample?example():{title:'Untitled project',parts:[],unit}));opened();close()
- }
- function promptSave(copy=false){rename(copy?(title.slice(0,153)+' (copy)'):title);set(copy?'copy':'save')}
- function save(){if(!p.doc.id)promptSave();else void p.save(title)}
+ function nameDialog(copy:boolean){rename(copy?title.slice(0,153)+' (copy)':title);set(copy?'copy':'rename')}
  useEffect(()=>{
    function keys(e:KeyboardEvent){
     if(e.key==='Escape'){close();return}
@@ -39,7 +42,7 @@ export function ProjectBar({project:p,opened,blocked}:{blocked:boolean;project:R
     }
     if(key==='p'){e.preventDefault();set('print');return}
     if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement)return
-    if(key==='s'){e.preventDefault();save()}
+    if(key==='s'){e.preventDefault();void p.flush()}
     if(key==='z'){e.preventDefault();if(e.shiftKey)p.redo();else p.undo()}
     if(key==='y'){e.preventDefault();p.redo()}
    }
@@ -47,35 +50,32 @@ export function ProjectBar({project:p,opened,blocked}:{blocked:boolean;project:R
    return ()=>window.removeEventListener('keydown',keys)
  })
  return <>
- <header inert={blocked}><div className="brand"><img src="/mark.svg" alt="" width={32}/>Crosscut</div><i/>
+ <header inert={blocked}>
+ <button className="brand" title="All projects" aria-label="Crosscut · All projects" onClick={p.toHome}><img src="/mark.svg" alt="" width={32}/>Crosscut</button><i/>
  <div className="project"><button aria-label={'Project menu · '+title} onClick={()=>set(menu==='menu'?'':'menu')}><span>{title}</span><ChevronDown size={15}/></button>
  {menu==='menu'&&<><div className="scrim" onClick={close}/><div className="menu">
- <button onClick={()=>newProject(false)}><FilePlus2/>New blank project</button>
- <button onClick={()=>newProject(true)}><Box/>Open example</button>
- <button onClick={async()=>{if(await p.browse())set('open')}}><FolderOpen/>Open project…</button>
- <button onClick={()=>promptSave()}><Save/>Name and save…</button>
- <button onClick={()=>promptSave(true)}><Files/>Save a copy…</button>
- {p.account&&<button onClick={async()=>{if(safe()&&await p.logout()){opened();close()}}}><LogOut/>Sign out</button>}
+ <button onClick={p.toHome}><FolderOpen/>All projects</button>
+ <button onClick={()=>nameDialog(false)}><Pencil/>Rename…</button>
+ <button onClick={()=>nameDialog(true)}><Files/>Save a copy…</button>
  </div></>}</div>
- <small className="saved">{rev?'Rev '+rev+' · '+(p.account?'Saved':'On this device'):p.account?'Unsaved draft':'Local draft'}</small>
+ <small className="saved" role="status">{p.saveError?'Unsaved':p.saving||p.dirty?'Saving…':'Rev '+rev+' · '+(p.account?'Saved':'On this device')}</small>
  <div className="spacer"/>
  <button title="Undo" disabled={!p.canUndo} onClick={p.undo}><Undo2/></button>
  <button title="Redo" disabled={!p.canRedo} onClick={p.redo}><Redo2/></button>
  <i/><div className="switch">{(['in','mm'] as const).map(u=><button key={u} className={unit===u?'on':''} onClick={()=>p.commit({...p.design,unit:u})}>{u}</button>)}</div>
- <i/>
- {p.account?<button className="user" title={p.account.name+' · Sign out'} onClick={()=>set('menu')}>{p.account.name}</button>:p.signIn?<button onClick={()=>location.assign('/auth/login')}>Sign in</button>:location.hostname.endsWith('.workers.dev')?<a className="site" title="Open the sign-in site. Drafts stay on this device and hostname." href="https://crosscut.northstarsoftware.com" target="_blank" rel="noreferrer">Account site <ArrowUpRight size={13}/></a>:null}
- <button title="Save project" onClick={save}><Save/><span className="word">Save</span></button>
+ <i/><Account project={p}/>
  <button disabled={!p.design.parts.length} title="Print drawings" className="primary" onClick={()=>set('print')}><Printer/><span className="word">Print</span></button></header>
- {(menu==='save'||menu==='copy')&&<Modal title={menu==='copy'?'Save a copy':'Save project'} close={close}>
- <form onSubmit={async e=>{e.preventDefault();if(await p.save(name,menu==='copy'))close()}}>
+ {p.saveError&&<div className="save-failure" role="alert"><span>{p.saveError}</span><button onClick={()=>void p.flush()}><RefreshCw/>Retry</button><button onClick={()=>nameDialog(true)}><Files/>Save a copy</button></div>}
+ {(menu==='rename'||menu==='copy')&&<Modal title={menu==='copy'?'Save a copy':'Rename project'} close={close}>
+ <form onSubmit={async e=>{
+   e.preventDefault()
+   if(menu==='copy'){if(await p.copy(name))close()}
+   else {p.commit({...p.design,title:name.trim()});close()}
+ }}>
  <label>Project name<input className="control" value={name} autoFocus onFocus={e=>e.target.select()} onChange={e=>rename(e.target.value)} required maxLength={160}/></label>
  <p>{p.account?'Private to '+p.account.name:'Stored in this browser on this device.'}</p>
- <button className="primary" disabled={p.busy||!name.trim()}>{menu==='copy'?'Save copy':'Save project'}</button>
+ <button className="primary" disabled={p.busy||!name.trim()}>{menu==='copy'?'Save copy':'Rename'}</button>
  </form></Modal>}
- {menu==='open'&&<Modal title={p.account?'My projects':'Projects on this device'} close={close}>
- {!p.projects.length&&<p>You have no saved projects here yet.</p>}
- {p.projects.map(d=><button key={d.id} className="file" onClick={async()=>{if(safe()&&await p.open(d.id)){opened();close()}}}><b>{d.title}</b><small>Rev {d.revision} · {new Date(d.updatedAt).toLocaleString()}</small></button>)}
- </Modal>}
  {menu==='print'&&<div className="preview" role="dialog" aria-label="Print drawings">
  <div className="bar"><button onClick={close}><X/>Close</button><div className="spacer"/>
  <select aria-label="Drawing sheets" value={sheets} onChange={e=>choose(e.target.value as typeof sheets)}>
