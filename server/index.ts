@@ -30,9 +30,10 @@ app.use('*', async (c, next) => {
   c.header('Cache-Control', 'private, no-store')
   c.header('Referrer-Policy', 'no-referrer')
   const origin = new URL(c.req.url).origin
-  if (origin !== c.env.APP_ORIGIN) {
+  if (origin !== c.env.APP_ORIGIN || !c.env.DB || !c.env.ISSUER || !c.env.CLIENT_ID ||
+      !c.env.CLIENT_SECRET || !c.env.SESSION_SECRET) {
     // Unregistered previews can still use the local editor.
-    if (c.req.path === '/api/session' && c.req.method === 'GET') return c.json({ user: null })
+    if (c.req.path === '/api/session' && c.req.method === 'GET') return c.json({ user: null, signIn: false })
     return c.json({ error: 'Sign-in is unavailable on this host.' }, 403)
   }
   if (c.req.method !== 'GET' && c.req.header('Origin') !== origin) {
@@ -163,7 +164,7 @@ async function currentUser(c: Context<Env>) {
   `).bind(await hashToken(c.env.SESSION_SECRET, token), now()).first<User>()
 }
 
-app.get('/api/session', async c => c.json({ user: await currentUser(c) }))
+app.get('/api/session', async c => c.json({ user: await currentUser(c), signIn: true }))
 app.use('/api/projects/*', async (c, next) => {
   const user = await currentUser(c)
   if (!user) return c.json({ error: 'Sign in to access your projects.' }, 401)
