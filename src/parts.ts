@@ -173,6 +173,6 @@ export function instruction(input: string, design: Design) {
   if (!matches.length) throw Error('No matching part. Try its ID.')
   return {
     matches,
-    apply: (p: Part) => change(design, move(p, { [axis]: snap(p[axis] + n * sign, design.unit) })),
+    apply: (p: Part) => change(design, move(p, { [axis]: p[axis] + n * sign })),
   }
 }

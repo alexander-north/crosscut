@@ -141,9 +141,13 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
     commit(next)
     if (target) select(target.id)
   }
-  const [planning,setPlanning]=useState(false)
-  const shortage=useMemo(()=>design.stock?allocate(parts,design.stock).missing.length:0,[parts,design.stock])
+  const [planning, setPlanning] = useState(false)
   const editor = usePartEditor({ design, part, apply, report })
+  const measured = editor.proposal?.parts ?? parts
+  const shortage = useMemo(
+    () => (design.stock ? allocate(measured, design.stock).missing.length : 0),
+    [measured, design.stock],
+  )
   const bar = useProjectBar(
     project,
     !!editor.dialog || planning,
@@ -237,7 +241,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
   })
-  const scene = preview ?? parts
+  const scene = preview ?? measured
   const hiddenParts = scene.filter((p) => tools.hidden.has(p.id))
   const show = scene.filter((p) => !tools.hidden.has(p.id))
   useEffect(() => {
@@ -348,17 +352,28 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
             </div>
           )}
           <footer>
-            {!readOnly && <button title="Stock and cuts" className={'stock-toggle'+(shortage?' shortage':'')} onClick={()=>setPlanning(true)}>
-              <Ruler/>Stock{shortage?' · '+shortage+' short':design.stock?' · Fits':''}
-            </button>}
+            {!readOnly && (
+              <button
+                title="Stock and cuts"
+                className={'stock-toggle' + (shortage ? ' shortage' : '')}
+                onClick={() => setPlanning(true)}
+              >
+                <Ruler />
+                Stock{shortage ? ' · ' + shortage + ' short' : design.stock ? ' · Fits' : ''}
+              </button>
+            )}
             {!readOnly && tools.magnetic && show.some(isAngled) && (
               <small className="magnet-tip" role="status">
                 Magnet snaps to bounding boxes. Angled faces may leave gaps.
               </small>
             )}
-            <span aria-live="polite">
-              {notice?.text ??
-                (many ? ids.length + ' selected' : part ? part.id + ' · ' + part.name : 'No selection')}
+            <span aria-live="polite" title={editor.linked.map((c) => c.part.id + ' · ' + c.delta).join('\n')}>
+              {editor.proposal
+                ? editor.linked.length
+                  ? 'Also moving · ' + editor.linked.map((c) => c.part.id).join(', ')
+                  : 'Preview · Enter to keep, Esc to cancel'
+                : (notice?.text ??
+                  (many ? ids.length + ' selected' : part ? part.id + ' · ' + part.name : 'No selection'))}
             </span>
             <div className="spacer" />
             {tools.zoom > 1 && <small className="pan-tip">Shift + drag to pan</small>}Grid ·{' '}
@@ -479,7 +494,9 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
             ))}
         </aside>
       </main>
-      {planning && <StockEditor design={design} selected={part} commit={commit} close={()=>setPlanning(false)}/>}
+      {planning && (
+        <StockEditor design={design} selected={part} commit={commit} close={() => setPlanning(false)} />
+      )}
       {editor.dialog}
       {error && (
         <button className="error" role="alert" onClick={() => report('')}>
