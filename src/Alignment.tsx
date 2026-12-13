@@ -1,3 +1,4 @@
+import { menuExit } from './MotionLayout'
 import { useState, useEffect, useRef } from 'react'
 import {
   AlignStartVertical,
@@ -59,7 +60,7 @@ export function Alignment({
         <ChevronDown size={12} />
       </button>
       {open && (
-        <div className="menu">
+        <div className="menu" ref={menuExit}>
           {options.map(([label, axis, edge, Icon]) => (
             <button
               key={label}

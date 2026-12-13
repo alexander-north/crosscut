@@ -14,6 +14,8 @@ Design an assembly of measured rectangular parts, inspect it in linked orthograp
 
 Select a part and use **Rotation** to turn it about its centre in 45° steps. X runs left to right, Y runs vertically and Z runs back to front. The order matters. Reset removes all turns. Attachments and magnetic contact use the outer axis-aligned bounds. An angled face can leave a gap even when the bounds touch. Cut sizes remain unchanged. Intersecting solids render schematically.
 
+Layout changes ease over 460 ms, with shorter feedback for fields and controls. Pointer dragging and wheel steps stay immediate. The app honours the operating system’s reduced-motion preference. Print sheets use the final measurements.
+
 Wheel over any pane to zoom all views in steps. Shift-drag to pan a magnified view and click the percentage to fit. Drag the vertical divider to resize the parts panel. Double-click the divider to reset it.
 
 For fasteners, clamps, brackets and straps, choose **Add part → Hardware** and select a [measured preset](src/hardware/README.md). Preset drawings are schematic and omit bracket holes. Magnetic placement uses rectangular bounds. Exact contact and centered attachments can produce off-grid positions. New measurements use 1/16 inch or 1 mm increments. The ≈ symbol marks a rounded display of a preserved value.
@@ -54,7 +56,7 @@ Build first. On the intended dedicated database run `node scripts/service.mjs mi
 
 ## Review build
 
-Application source at f82a6b5. Worker version b4dbcd4d-6168-40b4-af83-30c1c792d94d. Migration 0002 adds the gallery, hearts and a sample. Existing designs remain private. Keep D1 revisions and publications intact during recovery. Deploy a compatible Worker with publication guards before accepting writes. Earlier writers do not enforce the read-only rule on shared designs.
+Application source at 4993e28. Worker version 82516ef2-a2f1-4e55-b768-7577e4d0c0bb. Migration 0002 adds the gallery, hearts and a sample. Existing designs remain private. Keep D1 revisions and publications intact during recovery. Deploy a compatible Worker with publication guards before accepting writes. Earlier writers do not enforce the read-only rule on shared designs.
 
 During the December 13 review, 69 tests passed. Local browsers using simulated users exercised publication, hearts, copying and withdrawal against the application handlers. The live guest checks covered public links, read-only controls, copies, movement, alignment, review-free rotation, Save, Ctrl+S, discard and measured JSON previews. Real account login, return and cross-account access still require live QA. No physical print was checked.
 

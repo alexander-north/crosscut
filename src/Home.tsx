@@ -1,3 +1,4 @@
+import { menuExit, MotionLayout } from './MotionLayout'
 import { useState, useEffect, useRef } from 'react'
 import { designPrompt, exampleJSON } from './designPrompt'
 import {
@@ -189,7 +190,8 @@ export function Home({ project: p, opened }: { project: Projects; opened?: () =>
     }
   }
   return (
-    <div
+    <MotionLayout
+      layoutKey={p.projects}
       className="project-home"
       onKeyDown={(e) => {
         if (e.key === 'Escape') close()
@@ -292,7 +294,7 @@ export function Home({ project: p, opened }: { project: Projects; opened?: () =>
                 {menu === item.id && (
                   <>
                     <div className="scrim" onClick={close} />
-                    <div className="menu">
+                    <div className="menu" ref={menuExit}>
                       {!item.public && (
                         <button onClick={() => show({ type: 'Rename', item })}>
                           <Pencil />
@@ -500,6 +502,6 @@ export function Home({ project: p, opened }: { project: Projects; opened?: () =>
           {p.error} ×
         </button>
       )}
-    </div>
+    </MotionLayout>
   )
 }

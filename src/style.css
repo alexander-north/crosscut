@@ -209,26 +209,38 @@ aside {
   color: var(--teal);
 }
 .panes {
+  position: relative;
   flex: 1;
-  display: grid;
-  gap: 1px;
-  background: var(--line);
   min-height: 0;
+  overflow: hidden;
+  background: var(--line);
 }
-.grid,
-.columns {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.grid,
-.rows {
-  grid-template-rows: repeat(2, minmax(0, 1fr));
+.panes.grid {
+  display: block;
 }
 .pane {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
   background: white;
   display: flex;
   flex-direction: column;
   min-height: 0;
   min-width: 0;
+}
+.panes:is(.grid, .columns) .pane:is([data-slot='0'], [data-slot='2']) {
+  right: calc(50% + 0.5px);
+}
+.panes:is(.grid, .columns) .pane:is([data-slot='1'], [data-slot='3']) {
+  left: calc(50% + 0.5px);
+}
+.panes.grid .pane:is([data-slot='0'], [data-slot='1']),
+.panes.rows .pane[data-slot='0'] {
+  bottom: calc(50% + 0.5px);
+}
+.panes.grid .pane:is([data-slot='2'], [data-slot='3']),
+.panes.rows .pane[data-slot='1'] {
+  top: calc(50% + 0.5px);
 }
 .pane-head {
   display: flex;
