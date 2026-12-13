@@ -1,5 +1,5 @@
 import { size, type Unit, type Design, type Part, type Axis } from './model'
-import { parseEdit, format, snap } from './units'
+import { parseEdit, format, snap, ticks } from './units'
 import { axes, move, resolve } from './design'
 
 export const orientations = {
@@ -18,9 +18,29 @@ export const edges = {
 }
 export function nextId(parts: Part[], kind: Part['kind']) {
   const prefix = { board: 'A', hardware: 'B', reference: 'R' }[kind]
-  const n =
-    1 + Math.max(0, ...parts.filter((p) => p.id.startsWith(prefix)).map((p) => Number(p.id.slice(1)) || 0))
+  // Imported IDs can be words, or contain numeric-looking text such as A1e9.
+  const ids = new Set(parts.map((p) => p.id.toUpperCase()))
+  let highest = 0
+  for (const id of ids) {
+    if (id.startsWith(prefix) && /^[0-9]{1,6}$/.test(id.slice(1)))
+      highest = Math.max(highest, Number(id.slice(1)))
+  }
+  let n = highest + 1
+  while (ids.has(prefix + String(n).padStart(2, '0'))) n++
   return prefix + String(n).padStart(2, '0')
+}
+
+export function pastePart(design: Design, source: Part, ordinal: number) {
+  const step = ordinal / ticks(design.unit)
+  const copy: Part = {
+    ...source,
+    // Copies have their own coordinates, even when the source followed a parent.
+    anchors: undefined,
+    name: source.name.slice(0, 155) + ' copy',
+    id: nextId([...design.parts, source], source.kind),
+    x: source.x + step,
+  }
+  return resolve({ ...design, parts: [...design.parts, copy] })
 }
 export function newBoard(parts: Part[], source?: Part, unit: Unit = 'in'): Part {
   const id = nextId(parts, source?.kind ?? 'board')

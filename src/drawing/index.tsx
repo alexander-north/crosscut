@@ -46,7 +46,12 @@ export function Projection(props: Props) {
   const box = preview?.frame ?? extent(objects)
   const width = box.right - box.left, height = box.bottom - box.top
   const dim = !thumbnail && view !== 'Three-quarter'
+  // Imported designs can have descriptive IDs. Reserve actual text width for each leader.
   const labels = print && (!dim || view === 'Front' || view === 'Back') ? anchors(objects,Math.floor((w-30)/36)) : []
+  const slot = (id:string)=>Math.max(36,id.length*7.3+12)
+  const labelWidth = ()=>labels.reduce((sum,item)=>sum+slot(item.id),0)
+  while(labels.length>1 && labelWidth()>w-30) labels.pop()
+  const span=labelWidth()
   const head = labels.length ? 20 : 0
   const margin = dim ? 28 : 0
   const pad = thumbnail ? 40 : 44
@@ -96,7 +101,8 @@ export function Projection(props: Props) {
         points={points.map(p => x(p.x) + ',' + y(p.y)).join(' ')}/>
     )}
     {labels.map(({id,point,label},i) => {
-      const tx = width*scale > labels.length*46 ? x(label) : (i+.5)*(w-margin)/labels.length
+      const tx = width*scale > labels.length*Math.max(46,...labels.map(l=>slot(l.id))) ? x(label)
+        : (w-margin-span)/2 + labels.slice(0,i).reduce((sum,l)=>sum+slot(l.id),0) + slot(id)/2
       const ty = y(box.top)-25
       return <g key={id} pointerEvents="none">
         <path d={`M${tx},${ty+8}V${ty+14}L${x(point.x)},${y(point.y)}`} stroke="#333" strokeWidth=".85" fill="none"/>

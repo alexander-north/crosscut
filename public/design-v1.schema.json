@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "unit": {
+      "type": "string",
+      "enum": [
+        "in",
+        "mm"
+      ]
+    },
+    "title": {
+      "$ref": "#/$defs/Label"
+    },
+    "parts": {
+      "minItems": 1,
+      "maxItems": 500,
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/PartId"
+              },
+              "name": {
+                "$ref": "#/$defs/Label"
+              },
+              "material": {
+                "$ref": "#/$defs/Label"
+              },
+              "orientation": {
+                "description": "World axes of length, width, thickness respectively. Defaults to xyz or the hardware preset.",
+                "type": "string",
+                "enum": [
+                  "xyz",
+                  "xzy",
+                  "yxz",
+                  "yzx",
+                  "zxy",
+                  "zyx"
+                ]
+              },
+              "x": {
+                "$ref": "#/$defs/Measurement"
+              },
+              "y": {
+                "$ref": "#/$defs/Measurement"
+              },
+              "z": {
+                "$ref": "#/$defs/Measurement"
+              },
+              "anchors": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "$ref": "#/$defs/Anchor"
+                  },
+                  "y": {
+                    "$ref": "#/$defs/Anchor"
+                  },
+                  "z": {
+                    "$ref": "#/$defs/Anchor"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "board",
+                  "reference"
+                ]
+              },
+              "length": {
+                "$ref": "#/$defs/Measurement"
+              },
+              "width": {
+                "$ref": "#/$defs/Measurement"
+              },
+              "thickness": {
+                "$ref": "#/$defs/Measurement"
+              }
+            },
+            "required": [
+              "id",
+              "length",
+              "width",
+              "thickness"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/PartId"
+              },
+              "name": {
+                "$ref": "#/$defs/Label"
+              },
+              "material": {
+                "$ref": "#/$defs/Label"
+              },
+              "orientation": {
+                "description": "World axes of length, width, thickness respectively. Defaults to xyz or the hardware preset.",
+                "type": "string",
+                "enum": [
+                  "xyz",
+                  "xzy",
+                  "yxz",
+                  "yzx",
+                  "zxy",
+                  "zyx"
+                ]
+              },
+              "x": {
+                "$ref": "#/$defs/Measurement"
+              },
+              "y": {
+                "$ref": "#/$defs/Measurement"
+              },
+              "z": {
+                "$ref": "#/$defs/Measurement"
+              },
+              "anchors": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "$ref": "#/$defs/Anchor"
+                  },
+                  "y": {
+                    "$ref": "#/$defs/Anchor"
+                  },
+                  "z": {
+                    "$ref": "#/$defs/Anchor"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "kind": {
+                "type": "string",
+                "const": "hardware"
+              },
+              "hardware": {
+                "type": "string",
+                "enum": [
+                  "screw",
+                  "nail",
+                  "c-clamp",
+                  "l-bracket",
+                  "c-bracket",
+                  "strap"
+                ]
+              },
+              "length": {
+                "$ref": "#/$defs/Measurement"
+              },
+              "width": {
+                "$ref": "#/$defs/Measurement"
+              },
+              "thickness": {
+                "$ref": "#/$defs/Measurement"
+              },
+              "gauge": {
+                "$ref": "#/$defs/Measurement"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "hardware"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "version",
+    "unit",
+    "parts"
+  ],
+  "additionalProperties": false,
+  "description": "Crosscut design v1. Part IDs must be unique. X right, Y up, Z toward the front. Positions use minimum corners. Forward references allowed. No cycles.",
+  "$defs": {
+    "Label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "\\S"
+    },
+    "PartId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+    },
+    "Measurement": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "\\S"
+        }
+      ],
+      "description": "Number or fraction in the project unit. Strings may include in, mm or cm."
+    },
+    "Anchor": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/PartId"
+        },
+        "from": {
+          "$ref": "#/$defs/Edge"
+        },
+        "to": {
+          "$ref": "#/$defs/Edge"
+        },
+        "offset": {
+          "$ref": "#/$defs/Measurement"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "additionalProperties": false,
+      "description": "Place this part’s from edge on the target’s to edge plus offset. Do not also set this axis directly."
+    },
+    "Edge": {
+      "type": "number",
+      "enum": [
+        0,
+        0.5,
+        1
+      ],
+      "description": "Minimum edge (0), center (0.5) or maximum edge (1). Defaults to 0."
+    }
+  }
+}
