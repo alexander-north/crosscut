@@ -49,7 +49,7 @@ export function Projection(props: Props) {
   const labels = print && (!dim || view === 'Front' || view === 'Back') ? anchors(objects,Math.floor((w-30)/36)) : []
   const head = labels.length ? 20 : 0
   const margin = dim ? 28 : 0
-  const pad = thumbnail ? 8 : 44
+  const pad = thumbnail ? 40 : 44
   const scale = parts.length ? zoom * Math.min(Math.max(1,w - pad - margin) / width,
     Math.max(1,h - pad - margin - head) / height) : 1
   const pan = usePan(view, zoom, width*scale, height*scale, w,h)

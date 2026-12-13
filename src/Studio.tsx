@@ -19,12 +19,12 @@ function Pane({view,change,expand,full,children}:{view:View;change:(v:View)=>voi
 }
 export function Studio(){
  const project=useProjects()
- if(project.home)return <Home project={project} opened={()=>{}}/>
+ if(project.home)return <Home project={project}/>
  return <Editor key={project.doc.id} project={project}/>
 }
 function Editor({project}:{project:ReturnType<typeof useProjects>}){
  const {design,commit,error,report}=project
- const [selected,select]=useState('A02')
+ const [selected,select]=useState(()=>design.parts.find(p=>p.kind==='board')?.id??design.parts[0]?.id??'')
  const [preview,showPreview]=useState<Part[]|null>(null)
  const [angles,setAngles]=useState(views.slice(0,4))
  const [layout,layoutSet]=useState('grid')
@@ -62,7 +62,7 @@ function Editor({project}:{project:ReturnType<typeof useProjects>}){
  useEffect(()=>{const active=document.querySelector<HTMLElement>('.list .chosen');if(active?.parentElement){const list=active.parentElement;if(active.offsetTop<list.scrollTop)list.scrollTop=active.offsetTop;else if(active.offsetTop+active.offsetHeight>list.scrollTop+list.clientHeight)list.scrollTop=active.offsetTop+active.offsetHeight-list.clientHeight}},[part?.id])
  function choose(p:Part){select(p.id)}
  return <div className="app" data-review={proposal?"true":undefined}>
- <ProjectBar blocked={!!proposal||!!editor.dialog} project={project} opened={()=>{select('A02');expand(null)}}/>
+ <ProjectBar blocked={!!proposal||!!editor.dialog} project={project}/>
  {(!project.ready||project.busy)&&<div className="loading" aria-busy="true"/>}
  <main style={tools.style} className={proposal?"reviewing":""}><div ref={tools.paneArea} className="workspace" inert={!!proposal}>
  <div className="bar"><span>Drawing board</span><div className="spacer"/>
@@ -72,7 +72,7 @@ function Editor({project}:{project:ReturnType<typeof useProjects>}){
  {show.length?<div className={'panes '+(full==null?layout:'single')}>{angles.map((view,i)=>(full!==null?i===full:layout==='grid'||i<2)&&<Pane key={i} view={view} change={v=>setAngles(angles.map((a,j)=>i===j?v:a))} expand={()=>focus(i)} full={full!==null}>
  <Projection key={tools.reset} zoom={tools.zoom} magnetic={tools.magnetic} parts={show} unit={unit} view={view} selected={proposal?.id??part?.id} onSelect={select} onPreview={(id,pos)=>{if(!pos)return showPreview(null);try{showPreview(resolve({...design,parts:parts.map(p=>p.id===id?move(p,pos):p)}).parts)}catch{showPreview(null)}}} onMove={(id,pos)=>editor.edit(move(parts.find(p=>p.id===id)!,pos))}/>
  </Pane>)}</div>:<div className="empty"><Box size={36}/>{parts.length?<><h2>All parts hidden</h2><button className="primary" onClick={()=>tools.visibility(parts.map(p=>p.id),true)}><Eye/>Show all</button></>:<><h2>Start your drawing</h2><button className="primary" onClick={()=>editor.set('create')}><Plus/>Add board</button></>}</div>}
- <footer><span>{part?part.id+' · '+part.name:'No selection'}</span><div className="spacer"/>Grid · {unit==='in'?'1/16″':'1 mm'}</footer>
+ <footer><span>{part?part.id+' · '+part.name:'No selection'}</span><div className="spacer"/>{tools.zoom>1&&<small className="pan-tip">Shift + drag to pan</small>}Grid · {unit==='in'?'1/16″':'1 mm'}</footer>
  </div>
  {tools.divider}<aside>
  {proposal?<ReviewChange before={design} next={proposal.next} apply={()=>{commit(proposal.next);if(proposal.id)select(proposal.id);propose(null)}} close={()=>propose(null)}/>:<>

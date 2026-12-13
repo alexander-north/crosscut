@@ -40,7 +40,8 @@ export function example():Design {
     x:center,y:{target:panel.id,from:1,to:1,offset:-6.6875},z:{target:panel.id,from:1,to:0,offset:0}
   }}
   const inside:Part={...shelf,id:'A03',name:'Inside shelf',length:62,width:7,anchors:{...shelf.anchors,z:{target:panel.id,from:0,to:1,offset:0}}}
-  const desk:Part={...panel,id:'R01',kind:'reference',name:'Desktop',material:'Existing',orientation:'xzy',x:-.5,y:7.5,z:1,length:64,width:24,thickness:2.5}
-  const clamps=[4,31,58].map((x,i):Part=>({...panel,id:'B0'+(i+1),name:'C-clamp',kind:'hardware',hardware:'c-clamp',material:'Steel',length:.75,width:4,thickness:3,gauge:.375,y:6.375,x,z:-.375}))
+  // Leave a 3/8 inch channel for the clamp spine between the panel and the existing desktop.
+  const desk:Part={...panel,id:'R01',kind:'reference',name:'Desktop',material:'Existing',orientation:'xzy',x:-.5,y:7.5,z:1.375,length:64,width:24,thickness:2.5}
+  const clamps=[4,31,58].map((x,i):Part=>({...panel,id:'B0'+(i+1),name:'C-clamp',kind:'hardware',hardware:'c-clamp',material:'Steel',length:.75,width:4,thickness:3,gauge:.375,y:6.375,x,z:1}))
   return resolve({title:'Desk backboard',unit:'in',parts:[panel,shelf,inside,...clamps,desk]})
 }

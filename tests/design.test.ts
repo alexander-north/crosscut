@@ -90,3 +90,9 @@ test('grid rounding is symmetric and never changes an existing measurement on un
    assert.equal(parseEdit(measure(value,unit),unit),value)
  }
 })
+test('example clamp frames clear the panel and span the existing desk edge',()=>{
+ const [panel,,,clamp,,,desk]=example().parts
+ assert.equal(clamp.z,panel.z+size(panel).z)
+ assert.equal(clamp.z+clamp.gauge!,desk.z)
+ assert.equal(clamp.y+size(clamp).y-clamp.gauge!,desk.y+size(desk).y)
+})

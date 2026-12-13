@@ -146,3 +146,6 @@ main:has(.divider.dragging){user-select:none}
 .entry .fields .field small,.inspector .fields .field small{font-size:10px}
 .inspector .fields,.entry .fields{column-gap:11px}
 .inspector .fields label{font-size:11px}
+.pan-tip{font-size:11px;margin-inline:14px}
+@media(max-width:740px){.pan-tip{display:none}}
+@container (max-width:430px){.pane-head{padding-inline:3px}.view{padding-inline:5px;gap:4px}}
