@@ -41,7 +41,7 @@ export function VisibilityDialog({ item, p, close }: { item: Document; p: Projec
       ) : (
         <p>
           Anyone can see the title, all parts including hidden items, and measurements. Anyone can copy or
-          download the plan. This saved revision becomes view-only until you make it private.
+          download the plan. {item.design.stock && 'This includes the stock list and cut plan. '}This saved revision becomes view-only until you make it private.
         </p>
       )}
       <div className="row dialog-actions">

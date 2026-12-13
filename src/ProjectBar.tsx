@@ -299,9 +299,12 @@ export function useProjectBar(p: Projects, blocked: boolean, alignment?: ReactNo
               value={sheets}
               onChange={(e) => choose(e.target.value as typeof sheets)}
             >
-              <option value="both">Both sheets</option>
+              <option value="both">01 + 02 · Drawings</option>
+              <option value="all">All four sheets</option>
               <option value="concept">01 · Concept</option>
               <option value="parts">02 · Parts</option>
+              <option value="stock">03 · Stock and cuts</option>
+              <option value="assembly">04 · Assembly</option>
             </select>
             <div className="spacer" />
             <button className="double-outline" onClick={() => window.print()}>

@@ -27,6 +27,11 @@ export function exportDesignJson(design: Design) {
     unit: design.unit,
     measurements: 'exact-inches',
     parts: design.parts.map(portablePart),
+    stock: design.stock && {
+      kerf: design.stock.kerf, trim: design.stock.trim,
+      boards: design.stock.boards.map(({id,source,material,grain,length,width,thickness,order}) =>
+        ({id,source,material,grain,length,width,thickness,order})),
+    },
   }, null, 2) + '\n'
 }
 

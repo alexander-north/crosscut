@@ -300,3 +300,22 @@ test('only an owner can publish the current revision; the public design is immut
   assert.equal((await toggle(alice,true)).status,200)
   assert.equal((await (await request(pub)).json() as {hearts:number}).hearts,0)
 })
+
+test('inventory is validated and isolated with the private revision', async t=>{
+  const {login,request}=setup(t)
+  const owner=await login('planner')
+  const other=await login('viewer')
+  const blank={id:'S1',material:'Ash',grain:'length',length:48,width:2,thickness:.75,source:'offcut',order:['A']}
+  const stock={kerf:.125,trim:.25,boards:[blank]}
+  const post=(s:unknown)=>request('/api/projects',owner,'POST',{design:{...design,stock:s}})
+  const result=await post(stock)
+  assert.equal(result.status,201)
+  const {id}=await result.json() as Project
+  const url='/api/projects/'+id
+  assert.equal((await request(url,other)).status,404)
+  const doc=await (await request(url,owner)).json() as {design:{stock:unknown}}
+  assert.deepEqual(doc.design.stock,stock)
+  for(const s of [{...stock,kerf:-1},{...stock,trim:25},{...stock,boards:[blank,blank]}]){
+    assert.equal((await post(s)).status,400)
+  }
+})

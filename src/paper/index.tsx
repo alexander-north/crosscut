@@ -1,3 +1,4 @@
+import { PlanPages } from './PlanPages'
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Projection } from '../drawing'
 import type { Design, PaperProps, Unit, View } from '../model'
@@ -28,13 +29,13 @@ function Drawing({ design, letter, view, direction }: {
   </figure>
 }
 
-function Sheet({ design, revision, number, index = 1, count = 1, children }: DocumentInfo & {
-  number: '01' | '02'
+export function Sheet({ design, revision, number, index = 1, count = 1, children }: DocumentInfo & {
+  number: '01' | '02' | '03' | '04'
   index?: number
   count?: number
   children: ReactNode
 }) {
-  const label = number === '01' ? 'Concept' : 'Parts'
+  const label = {'01':'Concept','02':'Parts','03':'Stock and cuts','04':'Assembly'}[number]
   return <div className="cc-page">
     <section className="cc-sheet" aria-label={label + ' sheet ' + index}>
       <div className="cc-face">{children}</div>
@@ -138,11 +139,13 @@ export function Paper({ design, revision, sheets }: PaperProps) {
     return () => observer.disconnect()
   }, [])
   return <div className="cc-paper" ref={ref}>
-    {sheets !== 'parts' && <Sheet design={design} revision={revision} number="01">
+    {['concept','both','all'].includes(sheets) && <Sheet design={design} revision={revision} number="01">
       <div className="cc-views">{concept.map(([view, direction], index) =>
         <Drawing key={view} design={design} letter={'ABCD'[index]} view={view} direction={direction} />)}
       </div>
     </Sheet>}
-    {sheets !== 'concept' && <Parts design={design} revision={revision} />}
+    {['parts','both','all'].includes(sheets) && <Parts design={design} revision={revision} />}
+    {(sheets==='stock'||sheets==='all') && <PlanPages design={design} revision={revision} number="03" />}
+    {(sheets==='assembly'||sheets==='all') && <PlanPages design={design} revision={revision} number="04" />}
   </div>
 }

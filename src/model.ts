@@ -25,6 +25,7 @@ export type Part = Point & {
   orientation: 'xyz' | 'xzy' | 'yxz' | 'yzx' | 'zxy' | 'zyx'
 }
 export interface Design {
+  stock?: import('./stock').Stock
   title: string
   unit: Unit
   parts: Part[]
@@ -116,5 +117,5 @@ export interface ProjectionProps {
 export interface PaperProps {
   design: Design
   revision: number
-  sheets: 'both' | 'concept' | 'parts'
+  sheets: 'both' | 'concept' | 'parts' | 'stock' | 'assembly' | 'all'
 }

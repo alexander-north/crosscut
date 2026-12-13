@@ -1,3 +1,4 @@
+import { stockSchema } from './stockSchema'
 import { z } from 'zod'
 import { axes, resolve } from './design'
 import { hardwarePreset, normalizeHardware } from './hardware/presets'
@@ -51,7 +52,7 @@ const exactPart = z.strictObject({
   anchors:z.strictObject({x:exactAnchor.optional(), y:exactAnchor.optional(), z:exactAnchor.optional()}).optional(),
 })
 const exactSchema = schema.extend({
-  measurements:z.literal('exact-inches'), parts:z.array(exactPart).max(500),
+  stock:stockSchema.optional(), measurements:z.literal('exact-inches'), parts:z.array(exactPart).max(500),
 }).describe('Crosscut v1 portable export. All dimensions, positions and offsets are exact inch values. The unit field selects the displayed unit.')
 
 export function designJsonSchema() {
@@ -160,5 +161,6 @@ export function parseDesignJson(text:string, name=''):Design {
     const target=item.anchors?.[axis]?.target
     if(target && !ids.has(target)) throw Error(item.id+'.anchors.'+axis+' targets missing part '+target+'.')
   }
-  return resolve({title:title || (exact ? data.title : data.title?.trim()) || 'Untitled project',unit:data.unit,parts})
+  return resolve({title:title || (exact ? data.title : data.title?.trim()) || 'Untitled project',unit:data.unit,parts,
+    ...('stock' in data && data.stock ? {stock:data.stock} : {})})
 }

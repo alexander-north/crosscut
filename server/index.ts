@@ -1,3 +1,4 @@
+import { stockSchema } from '../src/stockSchema'
 import {validateHardware} from '../src/hardware/presets'
 import { Hono, type Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
@@ -221,6 +222,7 @@ function validPlacement(parts: z.infer<typeof part>[]) {
 }
 
 const designSchema: z.ZodType<Design> = z.strictObject({
+  stock: stockSchema.optional(),
   title: name, unit: z.enum(['in', 'mm']), parts: z.array(part).max(500).refine(validPlacement),
 })
 const createRequest = z.strictObject({ design: designSchema })

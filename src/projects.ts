@@ -1,3 +1,4 @@
+import { rememberCuts } from './stock'
 import { useEffect, useRef, useState } from 'react'
 import type { Design } from './model'
 import { example, resolve } from './design'
@@ -319,7 +320,7 @@ export function useProjects() {
   function commit(next: Design) {
     if (locked.current || active.current.doc.public) return
     try {
-      const valid = resolve(next)
+      const valid = rememberCuts(resolve(next))
       if (same(valid, active.current.design)) return
       setHistory([...history.slice(-79), active.current.design])
       setFuture([])

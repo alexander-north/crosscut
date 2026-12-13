@@ -1,3 +1,7 @@
+import { StockEditor } from './StockEditor'
+import { allocate } from './stock'
+import { Ruler } from 'lucide-react'
+import { useMemo } from 'react'
 import { MotionLayout } from './MotionLayout'
 import { Home } from './Home'
 import { usePartEditor } from './PartEditor'
@@ -137,10 +141,12 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
     commit(next)
     if (target) select(target.id)
   }
+  const [planning,setPlanning]=useState(false)
+  const shortage=useMemo(()=>design.stock?allocate(parts,design.stock).missing.length:0,[parts,design.stock])
   const editor = usePartEditor({ design, part, apply, report })
   const bar = useProjectBar(
     project,
-    !!editor.dialog,
+    !!editor.dialog || planning,
     <Alignment design={design} ids={ids} apply={commit} report={report} />,
   )
   const clipboard = useRef<{ source: Part[]; count: number } | null>(null)
@@ -158,6 +164,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
         event.altKey ||
         event.shiftKey ||
         bar.menuOpen ||
+        planning ||
         editor.dialog ||
         readOnly ||
         preview ||
@@ -277,7 +284,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
     <MotionLayout className="app" layoutKey={parts} visibilityKey={tools.hidden} direct={!!preview}>
       {bar.header}
       {(!project.ready || project.busy) && <div className="loading" aria-busy="true" />}
-      <main style={tools.style} inert={bar.modal}>
+      <main style={tools.style} inert={bar.modal || planning}>
         <div ref={tools.paneArea} className="workspace">
           <div className="bar editor-bar">
             {bar.controls}
@@ -341,6 +348,9 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
             </div>
           )}
           <footer>
+            {!readOnly && <button title="Stock and cuts" className={'stock-toggle'+(shortage?' shortage':'')} onClick={()=>setPlanning(true)}>
+              <Ruler/>Stock{shortage?' · '+shortage+' short':design.stock?' · Fits':''}
+            </button>}
             {!readOnly && tools.magnetic && show.some(isAngled) && (
               <small className="magnet-tip" role="status">
                 Magnet snaps to bounding boxes. Angled faces may leave gaps.
@@ -469,6 +479,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
             ))}
         </aside>
       </main>
+      {planning && <StockEditor design={design} selected={part} commit={commit} close={()=>setPlanning(false)}/>}
       {editor.dialog}
       {error && (
         <button className="error" role="alert" onClick={() => report('')}>
