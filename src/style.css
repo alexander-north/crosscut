@@ -67,3 +67,26 @@ h3{text-transform:uppercase;color:var(--dim);font-size:10.5px;font-weight:660;le
 .empty{flex:1;display:grid;place-content:center;justify-items:center;gap:16px}
 @media(max-width:900px){.saved{display:none}.bar{padding:0 8px}.bar i{margin:0 3px}.bar button{padding:7px}.bar span{font-size:13px}}
 @media(max-width:740px){.app{height:auto;min-height:100dvh}main{display:block}.workspace{height:72dvh;min-height:520px}aside{border:0;border-top:1px solid var(--line)}header{flex-wrap:wrap;height:auto;min-height:55px;padding:8px;gap:2px}.brand{font-size:0;gap:0}header i{display:none}.project>button{font-size:13px;max-width:42vw}.bar>span{font-size:12px}.pane-head{padding:2px}.view{padding:6px;gap:4px}.drawing{margin:0}.inspector{padding:14px}.list{max-height:195px}}
+.project>button span,.user{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.user{display:block;max-width:120px}
+.site{display:inline-flex;align-items:center;gap:3px;font-size:12px;text-decoration:none;color:var(--teal)}
+.row{display:flex;align-items:center;gap:6px}
+.overlay,.scrim,.preview,.loading{position:fixed;inset:0;z-index:7}
+.overlay{background:#172c314d;display:grid;place-items:center;z-index:15}
+.loading{cursor:progress;z-index:35}
+.dialog{padding:20px 24px 24px;background:white;box-shadow:0 14px 50px #1c323327;border-radius:12px;width:min(440px,94vw);max-height:90vh;overflow:auto}
+.dialog .row:first-child{margin-bottom:14px}
+.dialog input.control{margin-top:7px}
+.dialog p{color:var(--dim);line-height:1.6}
+.dialog form>button.primary{float:right}
+.file{display:grid;text-align:left;justify-content:start;width:100%;padding:10px;margin-top:4px;overflow-wrap:anywhere;white-space:normal}
+.preview{display:flex;flex-direction:column;background:#e3e8e8;z-index:10}
+.preview .bar{background:white}
+.preview select{padding:6px 10px;border:1px solid var(--line);border-radius:6px}
+.pages{overflow:auto;padding:24px}
+@media(max-width:1050px){.saved,.word{display:none}}
+@media(max-width:740px){.pages{padding:6px}.site{font-size:10px}.user{max-width:66px}.preview .bar{padding:0 3px}.preview select{padding:4px}}
+@media print{
+ .app:has(.preview)>:not(.preview),.preview>.bar{display:none!important}
+ .app:has(.preview),.preview,.pages{display:block;position:static;padding:0;margin:0;overflow:visible;height:auto;width:auto;background:white}
+}

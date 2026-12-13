@@ -1,6 +1,39 @@
 {
-  "name":"crosscut", "private":true, "type":"module",
-  "scripts":{"dev":"vite","build":"tsc --noEmit && vite build","preview":"wrangler dev","test":"tsx --test tests/*.test.ts"},
-  "dependencies":{"react":"^19.2.1","react-dom":"^19.2.1","react-router":"^7.18.5","hono":"^4.11.1","zod":"^4.1.0","lucide-react":"latest","three":"latest","oauth4webapi":"3.8.9","@fontsource-variable/inter":"latest","@fontsource/ibm-plex-mono":"latest"},
-  "devDependencies":{"typescript":"~5.9.3","wrangler":"4.136.1","vite":"^7.3.8","@vitejs/plugin-react":"^5.1.0","@cloudflare/workers-types":"^5.20261102.1","@types/node":"^22","@types/react":"^19","@types/react-dom":"^19","@types/three":"latest","tsx":"^4","@playwright/test":"latest","tailwindcss":"^4","@tailwindcss/vite":"^4"}
+  "name": "crosscut",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "wrangler dev",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "latest",
+    "@fontsource/ibm-plex-mono": "latest",
+    "hono": "^4.11.1",
+    "lucide-react": "latest",
+    "oauth4webapi": "3.8.9",
+    "react": "^19.2.1",
+    "react-dom": "^19.2.1",
+    "react-router": "^7.18.5",
+    "three": "latest",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261102.1",
+    "@playwright/test": "latest",
+    "@tailwindcss/vite": "^4",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/three": "latest",
+    "@vitejs/plugin-react": "^5.1.0",
+    "prettier": "^3.10.2",
+    "tailwindcss": "^4",
+    "tsx": "^4",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8",
+    "wrangler": "4.136.1"
+  }
 }
