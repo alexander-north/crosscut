@@ -17,7 +17,7 @@ export function resolve(design:Design):Design {
         place(t)
         p[axis]=t[axis]+size(t)[axis]*anchor.to-size(p)[axis]*anchor.from+anchor.offset
       }
-      if(!(size(p)[axis]>0 && size(p)[axis]<=1e6 && Math.abs(p[axis])<=1e6 && Math.abs(anchor?.offset??0)<=1e6)) throw Error('Check the measurement. Board sizes must be positive and all values within 1,000,000 inches.')
+      if(!(size(p)[axis]>=0.000001 && size(p)[axis]<=1e6 && Math.abs(p[axis])<=1e6 && Math.abs(anchor?.offset??0)<=1e6)) throw Error('Check the measurement. Board sizes must be at least 0.000001 inch and all values within 1,000,000 inches.')
     }
     visiting.delete(p.id)
     done.add(p.id)

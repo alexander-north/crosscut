@@ -13,7 +13,7 @@ export function Modal({title,close,children}:{title:string;close:()=>void;childr
   </section>
  </div>
 }
-export function ProjectBar({project:p,opened}:{project:ReturnType<typeof useProjects>;opened:()=>void}){
+export function ProjectBar({project:p,opened,blocked}:{blocked:boolean;project:ReturnType<typeof useProjects>;opened:()=>void}){
  const [menu,set]=useState<''|'menu'|'save'|'copy'|'open'|'print'>('')
  const [name,rename]=useState('')
  const [sheets,choose]=useState<PaperProps['sheets']>('both')
@@ -30,8 +30,13 @@ export function ProjectBar({project:p,opened}:{project:ReturnType<typeof useProj
  useEffect(()=>{
    function keys(e:KeyboardEvent){
     if(e.key==='Escape'){close();return}
-    if(!p.ready||p.busy||menu||(!e.ctrlKey&&!e.metaKey))return
+    if(blocked||!p.ready||p.busy||menu||(!e.ctrlKey&&!e.metaKey))return
     const key=e.key.toLowerCase()
+    if((key==='p'||key==='s')&&e.target instanceof HTMLInputElement){
+      e.preventDefault();e.target.blur()
+      requestAnimationFrame(()=>window.dispatchEvent(new KeyboardEvent('keydown',{key,ctrlKey:true})))
+      return
+    }
     if(key==='p'){e.preventDefault();set('print');return}
     if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement)return
     if(key==='s'){e.preventDefault();save()}
@@ -42,7 +47,7 @@ export function ProjectBar({project:p,opened}:{project:ReturnType<typeof useProj
    return ()=>window.removeEventListener('keydown',keys)
  })
  return <>
- <header><div className="brand"><img src="/mark.svg" alt="" width={32}/>Crosscut</div><i/>
+ <header inert={blocked}><div className="brand"><img src="/mark.svg" alt="" width={32}/>Crosscut</div><i/>
  <div className="project"><button aria-label={'Project menu · '+title} onClick={()=>set(menu==='menu'?'':'menu')}><span>{title}</span><ChevronDown size={15}/></button>
  {menu==='menu'&&<><div className="scrim" onClick={close}/><div className="menu">
  <button onClick={()=>newProject(false)}><FilePlus2/>New blank project</button>
