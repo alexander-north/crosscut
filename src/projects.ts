@@ -90,6 +90,10 @@ async function api<T>(path: string, owner: Account | null, method = 'GET', data?
     body: JSON.stringify(data),
     signal: AbortSignal.timeout(15000),
   })
+  // Cloudflare can return an HTML block page. Never retry a throttled write.
+  if (response.status === 429) throw new ServiceError('Too many requests. Wait a minute and try again.', 429)
+  if (!response.ok && !response.headers.get('Content-Type')?.includes('application/json'))
+    throw new ServiceError('Project service unavailable. Try again later.', response.status)
   const result = (await response.json()) as T & { error?: string }
   if (!response.ok) throw new ServiceError(result.error || 'Project service unavailable.', response.status)
   return result

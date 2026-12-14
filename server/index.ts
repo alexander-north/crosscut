@@ -8,6 +8,9 @@ import { z } from 'zod'
 import { hardwareTypes, rotationSteps, size, type Design } from '../src/model'
 
 type Bindings = {
+  AUTH_LIMIT: RateLimit
+  READ_LIMIT: RateLimit
+  WRITE_LIMIT: RateLimit
   DB: D1Database
   APP_ORIGIN: string
   ISSUER: string
@@ -28,6 +31,11 @@ const signInSeconds = 10 * 60
 const now = () => Math.floor(Date.now() / 1000)
 const callbackPath = '/auth/callback'
 
+function throttled(c: Context<Env>) {
+  c.header('Retry-After', '60')
+  return c.json({ error: 'Too many requests. Wait a minute and try again.' }, 429)
+}
+
 app.use('*', async (c, next) => {
   c.header('Cache-Control', 'private, no-store')
   c.header('Referrer-Policy', 'no-referrer')
@@ -41,10 +49,18 @@ app.use('*', async (c, next) => {
   if (c.req.method !== 'GET' && c.req.header('Origin') !== origin) {
     return c.json({ error: 'Request must come from this app.' }, 403)
   }
+  // Bound anonymous traffic before session lookup, discovery or any D1 work.
+  const ip = c.req.header('CF-Connecting-IP') || 'unknown'
+  const login = c.req.path === '/auth/login' || c.req.path === callbackPath
+  const limiter = login ? c.env.AUTH_LIMIT : c.req.method === 'GET' ? c.env.READ_LIMIT : c.env.WRITE_LIMIT
+  const key = login ? c.req.path + ':' + ip : 'ip:' + ip
+  if (!(await limiter.limit({ key })).success) return throttled(c)
   await next()
 })
 
 app.onError((_error, c) => {
+  if (_error.message.includes('crosscut_storage_limit'))
+    return c.json({ error: 'Project storage limit reached. Export your work and free space before saving again.' }, 422)
   // Provider errors can contain codes and tokens. Never echo or log them.
   if (c.req.method === 'GET' && c.req.path.startsWith('/auth/')) return c.redirect('/?auth=error')
   return c.json({ error: 'The project service is temporarily unavailable.' }, 503)
@@ -174,6 +190,8 @@ app.use('/api/projects/*', async (c, next) => {
   // editor loaded. Never copy a draft into that account on a background save.
   const expected = c.req.header('X-Crosscut-Owner')
   if (expected && expected !== user.id) return c.json({ error: 'Your account changed. Sign back in to continue.' }, 403)
+  const limiter = c.req.method === 'GET' ? c.env.READ_LIMIT : c.env.WRITE_LIMIT
+  if (!(await limiter.limit({ key: 'owner:' + user.id })).success) return throttled(c)
   c.set('user', user)
   await next()
 })
@@ -328,26 +346,35 @@ app.delete('/api/projects/:id', async c => {
 // No subject, owner identifiers, previous revisions or heart identities.
 const heartsSQL = `(SELECT count(*) FROM hearts h WHERE h.project_id=p.id) AS hearts,
   EXISTS (SELECT 1 FROM hearts h WHERE h.project_id=p.id AND h.user_id=?) AS hearted`
-const publicSQL = `SELECT p.id, p.revision, p.published_at AS updatedAt,
+const publicSQL = `SELECT p.owner_id IS NULL AS builtin, p.id, p.revision, p.published_at AS updatedAt,
   COALESCE(r.document,p.sample) AS document, p.owner_id=? AS mine, ${heartsSQL}
   FROM publications p LEFT JOIN revisions r ON
     r.owner_id=p.owner_id AND r.id=p.id AND r.revision=p.revision`
 type PublicRow = {id:string;revision:number;updatedAt:string;document:string;mine:number|null;hearts:number;hearted:number}
-function published({document,mine,hearted,...info}:PublicRow) {
+function published({builtin:_,document,mine,hearted,...info}:PublicRow & {builtin:number}) {
   const design:Design=JSON.parse(document)
   return {...info,design,title:design.title,public:true,mine:!!mine,hearted:!!hearted}
 }
+// Reuse only built-in samples in a warm isolate. User publications must be
+// withdrawable immediately, even on isolates that did not see the write.
+const samples = new WeakMap<D1Database, {expires:number; projects:ReturnType<typeof published>[]}>()
 app.get('/api/public', async c=>{
   const offset=z.coerce.number().int().nonnegative().safeParse(c.req.query('offset')??0)
   if(!offset.success)return c.json({error:'Invalid offset.'},400)
+  const guest = offset.data === 0 && !getCookie(c,sessionCookie)
+  const cached = guest && samples.get(c.env.DB)
+  if(cached && cached.expires > now()) return c.json({projects:cached.projects,more:false})
   const id=(await currentUser(c))?.id??null
   const {results}=await c.env.DB.prepare(publicSQL+' ORDER BY p.published_at DESC,p.id LIMIT 13 OFFSET ?')
-    .bind(id,id,offset.data).all<PublicRow>()
-  return c.json({projects:results.slice(0,12).map(published),more:results.length>12})
+    .bind(id,id,offset.data).all<PublicRow & {builtin:number}>()
+  const projects=results.slice(0,12).map(published)
+  if(guest && results.length<=12 && results.every(row=>row.builtin))
+    samples.set(c.env.DB,{expires:now()+15,projects})
+  return c.json({projects,more:results.length>12})
 })
 app.get('/api/public/:id',async c=>{
   const id=(await currentUser(c))?.id??null
-  const row=await c.env.DB.prepare(publicSQL+' WHERE p.id=?').bind(id,id,c.req.param('id')).first<PublicRow>()
+  const row=await c.env.DB.prepare(publicSQL+' WHERE p.id=?').bind(id,id,c.req.param('id')).first<PublicRow & {builtin:number}>()
   return row?c.json(published(row)):c.json(missing,404)
 })
 app.put('/api/projects/:id/visibility', async c=>{
@@ -362,6 +389,7 @@ app.put('/api/projects/:id/visibility', async c=>{
       .bind(new Date().toISOString(),owner,id,revision,owner,id) :
     c.env.DB.prepare('DELETE FROM publications WHERE id=? AND owner_id=? AND revision=?').bind(id,owner,revision)
   if(!(await change.run()).meta.changes) return c.json({error:'Visibility could not be changed. Refresh your projects and try again.'},409)
+  samples.delete(c.env.DB)
   return c.json({ok:true})
 })
 app.put('/api/projects/:id/heart',async c=>{
@@ -372,6 +400,7 @@ app.put('/api/projects/:id/heart',async c=>{
     c.env.DB.prepare('INSERT OR IGNORE INTO hearts(project_id,user_id) SELECT id,? FROM publications WHERE id=?').bind(owner,id) :
     c.env.DB.prepare('DELETE FROM hearts WHERE user_id=? AND project_id=?').bind(owner,id)
   await change.run()
+  samples.delete(c.env.DB)
   const row=await c.env.DB.prepare('SELECT '+heartsSQL+' FROM publications p WHERE p.id=?')
     .bind(owner,id).first<{hearts:number;hearted:number}>()
   return row?c.json({hearts:row.hearts,hearted:!!row.hearted}):c.json(missing,404)

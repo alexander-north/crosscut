@@ -13,6 +13,7 @@ function database(t: TestContext) {
   t.after(() => db.close())
   db.exec(readFileSync(new URL('../migrations/0001_private_projects.sql', import.meta.url), 'utf8'))
   db.exec(readFileSync(new URL('../migrations/0002_gallery.sql', import.meta.url), 'utf8'))
+  db.exec(readFileSync(new URL('../migrations/0003_storage_limits.sql', import.meta.url), 'utf8'))
   function prepare(sql: string) {
     const statement = db.prepare(sql)
     let args: SQLInputValue[] = []
@@ -34,9 +35,13 @@ const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('
 
 // Fake the provider's HTTP boundaries but require actual signed ID tokens,
 // client authentication, nonce, state and S256 PKCE in the production flow.
+function allow(): RateLimit {
+  return {limit: async () => ({success:true})}
+}
 function setup(t: TestContext) {
   const { db, DB } = database(t)
   const env = {
+    AUTH_LIMIT: allow(), READ_LIMIT: allow(), WRITE_LIMIT: allow(),
     APP_ORIGIN: origin, ISSUER: issuer, CLIENT_ID: 'test', CLIENT_SECRET: 'test-only',
     SESSION_SECRET: crypto.randomUUID(), DB,
   }
@@ -109,6 +114,55 @@ function setup(t: TestContext) {
 const board = { id: 'A', name: 'Rail', material: 'Ash', kind: 'board', length: 22.25, width: 2,
   thickness: 0.75, orientation: 'xyz', x: -2.5, y: 0, z: 1 }
 const design = { title: 'Tray', unit: 'in', parts: [board] }
+
+test('limits run before discovery and database access, and check the signed-in owner separately', async t=>{
+  const {env,request,login,db}=setup(t)
+  const cookie=await login('owner')
+  const deny:RateLimit={limit:async()=>({success:false})}
+  env.AUTH_LIMIT=deny
+  env.READ_LIMIT=deny
+  for(const path of ['/auth/login','/auth/callback','/api/session','/api/public','/api/public/cubby-bench']){
+    const result=await request(path)
+    assert.equal(result.status,429)
+    assert.equal(result.headers.get('Retry-After'),'60')
+  }
+  assert.equal(db.prepare('SELECT count(*) n FROM sign_ins').get()?.n,0)
+  const keys:string[]=[]
+  env.WRITE_LIMIT={limit:async ({key})=>{keys.push(key);return {success:key.startsWith('ip:')}}}
+  assert.equal((await request('/api/projects',cookie,'POST',{design})).status,429)
+  assert.deepEqual(keys.map(k=>k.split(':')[0]),['ip','owner'])
+  assert.equal(db.prepare('SELECT count(*) n FROM revisions').get()?.n,0)
+})
+
+test('storage caps reject atomically, keep reads and deletion available, and isolate owners',async t=>{
+  const {request,login,db}=setup(t)
+  const a=await login('one'), b=await login('two')
+  const create=(cookie:string)=>request('/api/projects',cookie,'POST',{design})
+  const doc=await (await create(a)).json() as Project
+  const path='/api/projects/'+doc.id
+  const usage=()=>db.prepare('SELECT * FROM owner_usage').get()!
+  const original=usage()
+  assert.equal(original.saves,1)
+  for(const [column,limit] of [['projects',100],['saves',2000],['bytes',26214400]] as const){
+    const set=db.prepare('UPDATE owner_usage SET '+column+'=?')
+    set.run(limit)
+    const blocked=column==='projects'?await create(a):await request(path,a,'PUT',{revision:1,design})
+    assert.equal(blocked.status,422)
+    assert.match(await blocked.text(),/storage limit/)
+    assert.equal(usage()[column],limit)
+    assert.equal((await request(path,a)).status,200)
+    assert.equal(db.prepare('SELECT count(*) n FROM revisions').get()?.n,1)
+    set.run(original[column])
+  }
+  db.prepare('UPDATE owner_usage SET projects=100').run()
+  assert.equal((await create(b)).status,201)
+  assert.equal((await request(path,a,'DELETE',{revision:1})).status,200)
+  const after=db.prepare('SELECT * FROM owner_usage WHERE owner_id=?').get(original.owner_id)!
+  assert.equal(after.projects,99)
+  assert.equal(after.bytes,0)
+  assert.equal(after.saves,0)
+  assert.equal((await create(a)).status,201)
+})
 
 test('sign-in binds a one-time attempt to the browser and verifies the ID token', async t => {
   const { begin, request, db } = setup(t)
@@ -278,6 +332,7 @@ test('only an owner can publish the current revision; the public design is immut
   assert.equal((await toggle(bob,true)).status,409)
   assert.equal((await toggle('',true)).status,401)
   assert.equal((await toggle(alice,true)).status,200)
+  assert.equal((await gallery()).length,2)
   const exposed=await (await request(pub)).json() as Record<string,unknown>
   assert.equal(exposed.mine,false)
   assert.equal(exposed.title,'Latest')
@@ -294,6 +349,7 @@ test('only an owner can publish the current revision; the public design is immut
   assert.deepEqual(await (await like(bob,false)).json(),{hearts:1,hearted:false})
   assert.equal((await toggle(bob,false)).status,409)
   assert.equal((await toggle(alice,false)).status,200)
+  assert.equal((await gallery()).length,1)
   assert.equal((await request(pub)).status,404)
   assert.equal((await request(path,bob)).status,404)
   assert.equal((await request(path,alice)).status,200)

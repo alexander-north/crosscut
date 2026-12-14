@@ -67,6 +67,14 @@ The operator helper reads a separate dotenv file from CROSSCUT_PACK or the sibli
 
 Build first. On the intended dedicated database run `node scripts/service.mjs migrate`. Run `node scripts/service.mjs deploy` to publish the Worker. For first setup or rotation run `node scripts/service.mjs secrets` to provision both runtime secrets via standard input. Verify the Worker and DB binding, session endpoint, fresh sign-in, save, reopen, logout and second-account isolation. Never commit credentials or deployment configuration generated from a service pack.
 
+## Usage controls
+
+The hosted site's Cloudflare zone blocks an IP for 10 seconds after 30 requests in 10 seconds across `/api/` and `/auth/` on the Crosscut hostname. A Managed Challenge covers only `/auth/login`. These dashboard rules are separate from Worker deployments.
+
+For the next release, apply migration 0003 before deploying the updated Worker. It counts existing revisions without pruning. Each account can retain 100 projects, 2,000 revisions and 25 MiB of JSON across those revisions. A rejected save leaves the previous revision intact. Export designs before deleting projects to reclaim space. Guest browser storage is separate.
+
+The Worker configuration allows 12 requests per minute per IP for each sign-in step, 90 reads and 30 writes per minute per IP, with separate account limits on project routes. These counters are approximate and local to each Cloudflare location. Anonymous sample-only gallery results may be reused for 15 seconds in a warm Worker. Signed-in views and user publications bypass this cache. Neither rate limits nor budget emails guarantee a spending ceiling.
+
 ## Hosted review build
 
 Application source at ef01f0c. Worker version 64fa6ef4-66d1-4e10-9dee-c4beac6955e1. Migration 0002 adds the gallery, hearts and a sample. Existing designs remain private. Keep D1 revisions and publications intact during recovery. Deploy a compatible Worker with publication guards before accepting writes. Earlier writers do not enforce the read-only rule on shared designs.
