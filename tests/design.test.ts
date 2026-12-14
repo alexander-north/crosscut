@@ -113,3 +113,12 @@ test('example clamp frames clear the panel and span the existing desk edge', () 
   assert.equal(clamp.z + clamp.gauge!, desk.z)
   assert.equal(clamp.y + size(clamp).y - clamp.gauge!, desk.y + size(desk).y)
 })
+
+test('text moves preserve the requested distance from a fractional starting position across units',()=>{
+  const design=example()
+  design.unit='mm'
+  const cmd=instruction('move A02 up two inches',design)
+  const next=cmd.apply(cmd.matches[0])
+  assert.equal(next.parts[1].y-design.parts[1].y,2)
+  assert.equal(next.parts[1].width,design.parts[1].width)
+})

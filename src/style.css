@@ -1283,3 +1283,28 @@ button.double-outline:disabled {
     display: none;
   }
 }
+.move-preview > div {
+  height: 168px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  pointer-events: none;
+}
+.move-preview section, .impact {
+  max-height: 112px;
+  overflow: auto;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.move-preview section p {
+  margin: 3px 0;
+  font-size: 13px;
+}
+.dialog button.file[aria-pressed=true] {
+  color: var(--teal);
+  background: #e9f5f3;
+}
+.impact {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--teal);
+}

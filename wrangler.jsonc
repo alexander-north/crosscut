@@ -3,6 +3,11 @@
   "main":"worker.ts",
   "compatibility_date":"2026-11-01",
   "workers_dev":true,
+  "ratelimits":[
+    {"name":"AUTH_LIMIT","namespace_id":"471301","simple":{"limit":12,"period":60}},
+    {"name":"READ_LIMIT","namespace_id":"471302","simple":{"limit":90,"period":60}},
+    {"name":"WRITE_LIMIT","namespace_id":"471303","simple":{"limit":30,"period":60}}
+  ],
   "preview_urls":false,"routes":[{"pattern":"crosscut.northstarsoftware.com","custom_domain":true}],
   "assets":{"directory":"./dist","not_found_handling":"single-page-application","run_worker_first":["/api/*","/auth/*"]},
   "d1_databases":[{"binding":"DB","database_name":"crosscut","database_id":"local-only"}]

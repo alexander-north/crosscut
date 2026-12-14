@@ -1,0 +1,87 @@
+.cc-page + .cc-plan,
+.cc-parts + .cc-plan,
+.cc-plan + .cc-plan {
+  margin-top: 24px;
+}
+.cc-plan .cc-block {
+  grid-template-columns: minmax(0, 1fr) 100px 144px 215px;
+}
+.cc-plan .cc-block > div:last-child {
+  font-size: 15px;
+}
+.cc-intro {
+  padding: 13px 17px;
+  border-bottom: 1px solid;
+  font-size: 12px;
+}
+.cc-intro > div,
+.cc-stock-info,
+.cc-cut,
+.cc-need,
+.cc-step {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+}
+.cc-intro > div {
+  grid-template-columns: minmax(240px,1fr) auto;
+  overflow-wrap: anywhere;
+  margin-bottom: 7px;
+}
+.cc-intro b {
+  font-size: 17px;
+}
+.cc-stock-info,
+.cc-cut,
+.cc-need,
+.cc-step {
+  padding: 9px 17px;
+  overflow-wrap: anywhere;
+}
+.cc-plan-row {
+  border-bottom: 1px solid #a3a7a7;
+}
+.cc-stock-info {
+  grid-template-columns: 125px 1fr 250px;
+  border-top: 1px solid;
+  font-weight: 550;
+}
+.cc-stock-info span:last-child {
+  text-align: right;
+}
+.cc-cut {
+  grid-template-columns: 90px 115px repeat(3, 1fr) 142px;
+  font: 13px var(--mono);
+}
+.cc-need {
+  grid-template-columns: 155px 1fr 235px 215px;
+}
+.cc-step {
+  grid-template-columns: 40px 180px minmax(0, 1fr) 202px;
+  line-height: 1.5;
+}
+.cc-step svg {
+  width: 180px;
+  height: 104px;
+}
+.cc-step > strong {
+  font: 20px var(--mono);
+}
+.cc-step b {
+  font-size: 15px;
+}
+.cc-xyz,
+.cc-turns {
+  font: 13px/1.6 var(--mono);
+}
+.cc-turns {
+  font-size: 11px;
+}
+@media print {
+  .cc-page + .cc-plan,
+  .cc-parts + .cc-plan,
+  .cc-plan + .cc-plan {
+    margin: 0;
+    break-before: page;
+  }
+}

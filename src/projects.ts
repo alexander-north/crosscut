@@ -1,3 +1,4 @@
+import { rememberCuts } from './stock'
 import { useEffect, useRef, useState } from 'react'
 import type { Design } from './model'
 import { example, resolve } from './design'
@@ -89,6 +90,10 @@ async function api<T>(path: string, owner: Account | null, method = 'GET', data?
     body: JSON.stringify(data),
     signal: AbortSignal.timeout(15000),
   })
+  // Cloudflare can return an HTML block page. Never retry a throttled write.
+  if (response.status === 429) throw new ServiceError('Too many requests. Wait a minute and try again.', 429)
+  if (!response.ok && !response.headers.get('Content-Type')?.includes('application/json'))
+    throw new ServiceError('Project service unavailable. Try again later.', response.status)
   const result = (await response.json()) as T & { error?: string }
   if (!response.ok) throw new ServiceError(result.error || 'Project service unavailable.', response.status)
   return result
@@ -319,7 +324,7 @@ export function useProjects() {
   function commit(next: Design) {
     if (locked.current || active.current.doc.public) return
     try {
-      const valid = resolve(next)
+      const valid = rememberCuts(resolve(next))
       if (same(valid, active.current.design)) return
       setHistory([...history.slice(-79), active.current.design])
       setFuture([])
