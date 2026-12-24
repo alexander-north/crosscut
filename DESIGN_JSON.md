@@ -50,3 +50,27 @@ Each axis can have a minimum-corner coordinate such as `"x": -2`, or an anchor. 
 The default `kind` is `board`. Use `reference` to keep existing objects off the shopping list. For `hardware`, specify `hardware` as `screw`, `nail`, `c-clamp`, `l-bracket`, `c-bracket` or `strap`. Omitted dimensions use the [hardware preset](src/hardware/README.md). Use width for screw and nail head diameter. Use thickness for straps. All parts accept optional `name` and `material`.
 
 The importer checks the schema, measurement ranges, hardware geometry, ID uniqueness, target references and placement before saving. Check dimensions and fit in the editor before building.
+
+## Optional stock inventory
+
+The [backboard trial](public/stock-backboard.example.json) shows a complete design with a top-level `stock` object. Omit it for a design without inventory. Use `kerf` for the width lost per cut and `trim` for the amount reserved at **each** end. Both must be nonnegative. Each entry in `boards` represents one physical piece.
+
+```json
+{
+  "kerf": "1/8 in",
+  "trim": "1/4 in",
+  "boards": [
+    {
+      "id": "S1",
+      "source": "offcut",
+      "material": "Pine",
+      "grain": "length",
+      "length": "64 1/2 in",
+      "width": "4 in",
+      "thickness": "1 1/2 in"
+    }
+  ]
+}
+```
+
+Use up to 500 pieces. Stock IDs are unique within the inventory and use 1–16 letters, digits, underscores or hyphens. The source is `board` or `offcut`. Grain runs along `length` or `width`. Allow usable length after trim. The other dimension must match the part width. Normal JSON uses the project unit or explicit suffixes. Portable exports tagged `exact-inches` preserve all stock measurements in inches and may include a preferred `order` of part IDs on each piece. Crosscut checks fit again before displaying any cut.

@@ -1,4 +1,6 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Sheet } from './Sheet'
+import { PlanPages } from './PlanPages'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Projection } from '../drawing'
 import type { Design, PaperProps, Unit, View } from '../model'
 import { groupParts, paginate, printDimension, type Row } from './rows'
@@ -26,34 +28,6 @@ function Drawing({ design, letter, view, direction }: {
       ? <Projection view={view} parts={design.parts} unit={design.unit} print />
       : 'No parts'}</div>
   </figure>
-}
-
-function Sheet({ design, revision, number, index = 1, count = 1, children }: DocumentInfo & {
-  number: '01' | '02'
-  index?: number
-  count?: number
-  children: ReactNode
-}) {
-  const label = number === '01' ? 'Concept' : 'Parts'
-  return <div className="cc-page">
-    <section className="cc-sheet" aria-label={label + ' sheet ' + index}>
-      <div className="cc-face">{children}</div>
-      <div className="cc-key">
-        <span>Schematic · Written dimensions govern</span>
-        <span>≈ Rounded to {design.unit === 'in' ? '1/16″' : '1 mm'}</span>
-        {design.parts.some(part => part.kind === 'reference') && <span className="cc-ref">Reference only</span>}
-        <strong>Crosscut</strong>
-      </div>
-      <div className="cc-block">
-        <div><small>Project</small><strong className={design.title.length > 42 ? 'cc-long' : ''}>
-          {design.title || 'Untitled'}
-        </strong></div>
-        <div><small>Revision</small>{revision === 0 ? 'Draft' : revision}</div>
-        <div><small>Units</small>{design.unit === 'in' ? 'Inches' : 'Millimeters'}</div>
-        <div><small>Sheet{count > 1 && ' · Page ' + index + ' of ' + count}</small>{number} / {label}</div>
-      </div>
-    </section>
-  </div>
 }
 
 function Measurement({ value, unit }: { value: number; unit: Unit }) {
@@ -138,11 +112,13 @@ export function Paper({ design, revision, sheets }: PaperProps) {
     return () => observer.disconnect()
   }, [])
   return <div className="cc-paper" ref={ref}>
-    {sheets !== 'parts' && <Sheet design={design} revision={revision} number="01">
+    {['concept','both','all'].includes(sheets) && <Sheet design={design} revision={revision} number="01">
       <div className="cc-views">{concept.map(([view, direction], index) =>
         <Drawing key={view} design={design} letter={'ABCD'[index]} view={view} direction={direction} />)}
       </div>
     </Sheet>}
-    {sheets !== 'concept' && <Parts design={design} revision={revision} />}
+    {['parts','both','all'].includes(sheets) && <Parts design={design} revision={revision} />}
+    {(sheets==='stock'||sheets==='all') && <PlanPages design={design} revision={revision} number="03" />}
+    {(sheets==='assembly'||sheets==='all') && <PlanPages design={design} revision={revision} number="04" />}
   </div>
 }

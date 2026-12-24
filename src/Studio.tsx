@@ -1,3 +1,6 @@
+import { StockEditor } from './StockEditor'
+import { allocate } from './stock'
+import { Ruler } from 'lucide-react'
 import { MotionLayout } from './MotionLayout'
 import { Home } from './Home'
 import { usePartEditor } from './PartEditor'
@@ -10,7 +13,7 @@ import { ClipboardPaste, SquareTerminal } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { useProjectBar } from './ProjectBar'
 import { useProjects } from './projects'
-import { useState, useEffect, useRef, type ReactNode } from 'react'
+import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   ChevronDown,
   Maximize2,
@@ -142,12 +145,19 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
     commit(next)
     if (target) select(target.id)
   }
+  const [planning, setPlanning] = useState(false)
   const editor = usePartEditor({ design, part, apply, report })
   const pencil = useSketch(design, apply, report)
   const drawing = pencil.enabled && !readOnly
+  const measured = editor.proposal?.parts ?? parts
+  const unplaced = useMemo(() => {
+    const missing = design.stock ? allocate(measured, design.stock).missing : []
+    return new Map(missing.map(({ part, reason }) => [part.id, reason]))
+  }, [measured, design.stock])
+  const shortage = unplaced.size
   const bar = useProjectBar(
     project,
-    !!editor.dialog,
+    !!editor.dialog || planning,
     <Alignment design={design} ids={ids} apply={commit} report={report} />,
   )
   const clipboard = useRef<{ source: Part[]; count: number } | null>(null)
@@ -165,6 +175,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
         event.altKey ||
         event.shiftKey ||
         bar.menuOpen ||
+        planning ||
         editor.dialog ||
         readOnly ||
         preview ||
@@ -249,7 +260,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
   })
-  const scene = preview ?? parts
+  const scene = preview ?? measured
   const hiddenParts = scene.filter((p) => tools.hidden.has(p.id))
   const show = scene.filter((p) => !tools.hidden.has(p.id))
   useEffect(() => {
@@ -301,7 +312,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
     >
       {bar.header}
       {(!project.ready || project.busy) && <div className="loading" aria-busy="true" />}
-      <main style={tools.style} inert={bar.modal}>
+      <main style={tools.style} inert={bar.modal || planning}>
         <div ref={tools.paneArea} className="workspace">
           <div className="bar editor-bar">
             {bar.controls}
@@ -357,7 +368,10 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
                         key={tools.reset + view}
                         zoom={tools.zoom}
                         {...drag}
-                        sketch={!readOnly && (drawing || !many) && !preview ? pencil : undefined}
+                        // A sketch works from the committed design, so finish a pending edit first.
+                        sketch={
+                          !readOnly && (drawing || !many) && !preview && !editor.proposal ? pencil : undefined
+                        }
                         onMove={drawing ? undefined : drag.onMove}
                         view={view}
                         selected={part?.id}
@@ -384,18 +398,32 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
             </div>
           )}
           <footer>
+            {!readOnly && (
+              <button
+                title="Stock and cuts"
+                className={'stock-toggle' + (shortage ? ' shortage' : '')}
+                onClick={() => setPlanning(true)}
+              >
+                <Ruler />
+                Stock{shortage ? ' · ' + shortage + ' short' : design.stock ? ' · Fits' : ''}
+              </button>
+            )}
             {!readOnly && !drawing && tools.magnetic && show.some(isAngled) && (
               <small className="magnet-tip" role="status">
                 Magnet snaps to bounding boxes. Angled faces may leave gaps.
               </small>
             )}
-            <span aria-live="polite">
-              {drawing
-                ? pencil.draft
-                  ? 'Place opposite corner · Esc to cancel'
-                  : 'Pencil · Draw a rectangle or drag a green handle to resize · P to exit'
-                : (notice?.text ??
-                  (many ? ids.length + ' selected' : part ? part.id + ' · ' + part.name : 'No selection'))}
+            <span aria-live="polite" title={editor.linked.map((c) => c.part.id + ' · ' + c.delta).join('\n')}>
+              {editor.proposal
+                ? editor.linked.length
+                  ? 'Also moving · ' + editor.linked.map((c) => c.part.id).join(', ')
+                  : 'Preview · Enter to keep, Esc to cancel'
+                : drawing
+                  ? pencil.draft
+                    ? 'Place opposite corner · Esc to cancel'
+                    : 'Pencil · Draw a rectangle or drag a green handle to resize · P to exit'
+                  : (notice?.text ??
+                    (many ? ids.length + ' selected' : part ? part.id + ' · ' + part.name : 'No selection'))}
             </span>
             <div className="spacer" />
             {tools.zoom > 1 && <small className="pan-tip">Shift + drag to pan</small>}Grid ·{' '}
@@ -453,6 +481,11 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
                     )}
                     <code>{p.id}</code>
                     <span>{p.name}</span>
+                    {unplaced.has(p.id) && (
+                      <small className="stock-short" title={unplaced.get(p.id)}>
+                        Short
+                      </small>
+                    )}
                   </button>
                   <button
                     className="visibility"
@@ -516,6 +549,9 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
             ))}
         </aside>
       </main>
+      {planning && (
+        <StockEditor design={design} selected={part} commit={commit} close={() => setPlanning(false)} />
+      )}
       {editor.dialog}
       {error && (
         <button className="error" role="alert" onClick={() => report('')}>

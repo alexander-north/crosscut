@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "title": "Backboard · Stock trial",
+  "unit": "in",
+  "parts": [
+    {
+      "id": "A01",
+      "name": "Backboard",
+      "length": 64,
+      "width": 12,
+      "thickness": 1,
+      "material": "Pine"
+    },
+    {
+      "id": "A02",
+      "name": "Rear shelf",
+      "length": 64,
+      "width": 4,
+      "thickness": "1 1/2",
+      "material": "Pine",
+      "orientation": "xzy",
+      "anchors": {
+        "x": {
+          "target": "A01",
+          "from": 0.5,
+          "to": 0.5
+        },
+        "y": {
+          "target": "A01",
+          "from": 1,
+          "to": 1,
+          "offset": -8
+        },
+        "z": {
+          "target": "A01",
+          "from": 1
+        }
+      }
+    },
+    {
+      "id": "R01",
+      "name": "Desktop",
+      "kind": "reference",
+      "length": 64,
+      "width": 24,
+      "thickness": "2 1/2",
+      "orientation": "xzy",
+      "y": 9.5,
+      "z": "1 3/8"
+    },
+    {
+      "id": "R02",
+      "name": "Rear clearance",
+      "kind": "reference",
+      "length": 64,
+      "width": 12,
+      "thickness": 5,
+      "z": -5
+    },
+    {
+      "id": "B01",
+      "name": "Desk clamp",
+      "kind": "hardware",
+      "hardware": "c-clamp",
+      "x": 4,
+      "y": "8 3/8",
+      "z": 1
+    },
+    {
+      "id": "B02",
+      "name": "Desk clamp",
+      "kind": "hardware",
+      "hardware": "c-clamp",
+      "x": 31.625,
+      "y": "8 3/8",
+      "z": 1
+    },
+    {
+      "id": "B03",
+      "name": "Desk clamp",
+      "kind": "hardware",
+      "hardware": "c-clamp",
+      "x": 59,
+      "y": "8 3/8",
+      "z": 1
+    }
+  ],
+  "stock": {
+    "kerf": "1/8",
+    "trim": "1/4",
+    "boards": [
+      {
+        "id": "S1",
+        "source": "board",
+        "material": "Pine",
+        "length": 72,
+        "width": 12,
+        "thickness": 1,
+        "grain": "length"
+      },
+      {
+        "id": "S2",
+        "source": "offcut",
+        "material": "Pine",
+        "length": "64 1/2",
+        "width": 4,
+        "thickness": "1 1/2",
+        "grain": "length"
+      }
+    ]
+  }
+}
