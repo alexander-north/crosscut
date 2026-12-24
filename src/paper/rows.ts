@@ -22,7 +22,7 @@ export function printDimension(value: number, unit: Unit, exact = false) {
 
 // Position and orientation in the assembly do not affect purchasing.
 // A hardware name can identify a different item even at the same size.
-export function groupParts(parts: Part[]): Row[] {
+export function groupParts(parts: Part[], limit = 180): Row[] {
   const groups = new Map<string, Row>()
   const rows: Row[] = []
   for (const part of parts) {
@@ -33,8 +33,8 @@ export function groupParts(parts: Part[]): Row[] {
     ])
     let row = groups.get(key)
     // Bound a single row so even a large run can break across sheets.
-    if (!row || row.ids.join(', ').length + part.id.length > 180 ||
-        (!row.names.includes(part.name) && row.names.join(', ').length + part.name.length > 180)) {
+    if (!row || row.ids.join(', ').length + part.id.length > limit ||
+        (!row.names.includes(part.name) && row.names.join(', ').length + part.name.length > limit)) {
       row = { part, ids: [], names: [] }
       rows.push(row)
       groups.set(key, row)

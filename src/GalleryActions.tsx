@@ -1,6 +1,8 @@
-import { Globe2, Heart, LockKeyhole } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Check, Globe2, Heart, Link2, LockKeyhole } from 'lucide-react'
+import { planLink } from './route'
 import type { Document, Projects } from './projects'
-import { Modal } from './ProjectBar'
+import { Modal } from './Modal'
 
 export function HeartButton({ item, p }: { item: Document; p: Projects }) {
   const label = p.account ? (item.hearted ? 'Remove heart' : 'Heart project') : 'Sign in to heart projects'
@@ -15,6 +17,32 @@ export function HeartButton({ item, p }: { item: Document; p: Projects }) {
     >
       <Heart fill={item.hearted ? 'currentColor' : 'none'} />
       {item.hearts ?? 0}
+    </button>
+  )
+}
+
+export function CopyLink({ id, report }: { id: string; report: (message: string) => void }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 2500)
+    return () => clearTimeout(timer)
+  }, [copied])
+  async function copy() {
+    const link = planLink(id)
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+    } catch {
+      report('Copy this link: ' + link)
+    }
+  }
+  return (
+    <button title="Copy a link to this plan" aria-label="Copy link" onClick={() => void copy()}>
+      {copied ? <Check /> : <Link2 />}
+      <span className="wide" role="status">
+        {copied ? 'Link copied' : 'Copy link'}
+      </span>
     </button>
   )
 }

@@ -6,71 +6,32 @@ import {
   Globe2,
   LockKeyhole,
   FileUp,
-  Box,
   Clock3,
   Download,
   Ellipsis,
   Files,
+  History as HistoryIcon,
   Pencil,
   Plus,
   RefreshCw,
   Trash2,
 } from 'lucide-react'
-import { Projection } from './drawing'
+import { Drawing, DesignPreview } from './DesignPreview'
+import { Revisions } from './Revisions'
+import { Modal } from './Modal'
+import { SignOutDialog } from './SignOutDialog'
 import { downloadDesign } from './exportDesign'
 import { example } from './design'
-import { Account, Modal } from './ProjectBar'
-import type { Document, Projects } from './projects'
-import { size, type Design } from './model'
-import { axes } from './design'
-import { format } from './units'
-import { HeartButton, VisibilityDialog } from './GalleryActions'
+import { Account } from './ProjectBar'
+import type { Document, Projects, Recovery } from './projects'
+import type { Design } from './model'
+import { CopyLink, HeartButton, VisibilityDialog } from './GalleryActions'
 import './home.css'
-
-function Drawing({ design }: { design: Design }) {
-  const solids = design.parts.filter((p) => p.kind !== 'reference')
-  return (
-    <span className="project-thumb" aria-hidden="true">
-      {design.parts.length ? (
-        <Projection
-          parts={solids.length ? solids : design.parts}
-          unit={design.unit}
-          view="Three-quarter"
-          thumbnail
-        />
-      ) : (
-        <Box size={36} />
-      )}
-    </span>
-  )
-}
-
-function DesignPreview({ design }: { design: Design }) {
-  const solids = design.parts.filter((p) => p.kind !== 'reference')
-  const parts = solids.length ? solids : design.parts
-  const dimensions = axes.map((a) =>
-    format(
-      Math.max(...parts.map((p) => p[a] + size(p)[a])) - Math.min(...parts.map((p) => p[a])),
-      design.unit,
-    ),
-  )
-  return (
-    <div className="import-preview">
-      <Drawing design={design} />
-      <div>
-        <b>{design.title}</b>
-        <small>
-          {design.parts.length} {design.parts.length === 1 ? 'part' : 'parts'}
-        </small>
-        {!!parts.length && <small>{dimensions.join(' × ')} · W × H × D</small>}
-      </div>
-    </div>
-  )
-}
 
 type Action =
   | { type: 'New project' }
-  | { type: 'Rename' | 'Delete' | 'Duplicate' | 'Copy' | 'Visibility'; item: Document }
+  | { type: 'Rename' | 'Delete' | 'Duplicate' | 'Copy' | 'Visibility' | 'Revisions'; item: Document }
+  | { type: 'Discard draft'; draft: Recovery }
 const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 
 export function Home({ project: p, opened }: { project: Projects; opened?: () => void }) {
@@ -145,7 +106,7 @@ export function Home({ project: p, opened }: { project: Projects; opened?: () =>
     editJSON('')
     setPrompt('')
     setName(
-      action.type === 'New project'
+      !('item' in action)
         ? ''
         : action.type === 'Duplicate' || action.type === 'Copy'
           ? action.item.title.slice(0, 153) + ' (copy)'
@@ -153,6 +114,7 @@ export function Home({ project: p, opened }: { project: Projects; opened?: () =>
     )
     setDialog(action)
   }
+  const danger = dialog?.type === 'Delete' || dialog?.type === 'Discard draft'
   async function enter(action: Promise<boolean>) {
     if (await action) {
       opened?.()
@@ -181,6 +143,9 @@ export function Home({ project: p, opened }: { project: Projects; opened?: () =>
       case 'Copy':
       case 'Duplicate':
         return enter(p.create({ ...dialog.item.design, title }))
+      case 'Discard draft':
+        if (await p.discard(dialog.draft)) close()
+        return
       case 'Delete':
         if (await p.remove(dialog.item)) close()
         return
@@ -194,10 +159,10 @@ export function Home({ project: p, opened }: { project: Projects; opened?: () =>
       layoutKey={p.projects}
       className="project-home"
       onKeyDown={(e) => {
-        if (e.key === 'Escape') close()
+        if (e.key === 'Escape' && !dialog) close()
       }}
     >
-      <header inert={!!dialog}>
+      <header inert={!!dialog || !!p.losing}>
         <div className="brand">
           <img src="/mark.svg" alt="" width={32} />
           Crosscut
@@ -205,7 +170,8 @@ export function Home({ project: p, opened }: { project: Projects; opened?: () =>
         <div className="spacer" />
         {p.ready && <Account project={p} />}
       </header>
-      <main inert={!!dialog || !p.ready || p.busy}>
+      <SignOutDialog project={p} />
+      <main inert={!!dialog || !!p.losing || !p.ready || p.busy}>
         <div className="gallery-heading">
           <div>
             <h1>Projects</h1>
@@ -258,6 +224,7 @@ export function Home({ project: p, opened }: { project: Projects; opened?: () =>
                 Unsaved changes to <b>{draft.design.title}</b>
               </span>
               <div className="spacer" />
+              <button onClick={() => show({ type: 'Discard draft', draft })}>Discard…</button>
               <button onClick={() => void enter(p.recover(draft))}>Recover project</button>
             </div>
           ))}
@@ -322,6 +289,16 @@ export function Home({ project: p, opened }: { project: Projects; opened?: () =>
                         <Files />
                         {item.public && !item.mine ? 'Copy' : 'Duplicate'}
                       </button>
+                      {item.public ? (
+                        <CopyLink id={item.id} report={p.report} />
+                      ) : (
+                        p.account && (
+                          <button onClick={() => show({ type: 'Revisions', item })}>
+                            <HistoryIcon />
+                            Revisions
+                          </button>
+                        )
+                      )}
                       <button
                         onClick={() => {
                           close()
@@ -364,16 +341,31 @@ export function Home({ project: p, opened }: { project: Projects; opened?: () =>
       </main>
       {dialog?.type === 'Visibility' ? (
         <VisibilityDialog p={p} item={dialog.item} close={close} />
+      ) : dialog?.type === 'Revisions' ? (
+        <Revisions p={p} item={dialog.item} close={close} />
       ) : (
         dialog && (
-          <Modal title={dialog.type === 'Delete' ? 'Delete project?' : dialog.type} close={close}>
+          <Modal
+            title={
+              { Delete: 'Delete project?', 'Discard draft': 'Discard unsaved changes?' }[dialog.type as string] ??
+              dialog.type
+            }
+            form={dialog.type === 'New project'}
+            edited={!!json}
+            close={close}
+          >
             <form
               onSubmit={(e) => {
                 e.preventDefault()
                 void submit()
               }}
             >
-              {dialog.type === 'Delete' ? (
+              {dialog.type === 'Discard draft' ? (
+                <p>
+                  This removes the unsaved changes to <b>{dialog.draft.design.title}</b> from this browser. Saved
+                  projects are not affected. This cannot be undone.
+                </p>
+              ) : dialog.type === 'Delete' ? (
                 <p>
                   This permanently deletes <b>{dialog.item.title}</b>
                   {p.account ? ' and all its revisions' : ''}. This cannot be undone.
@@ -479,17 +471,17 @@ export function Home({ project: p, opened }: { project: Projects; opened?: () =>
                 </div>
               )}
               <div className="row dialog-actions">
-                <button type="button" autoFocus={dialog.type === 'Delete'} onClick={close}>
+                <button type="button" autoFocus={danger} onClick={close}>
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className={dialog.type === 'Delete' ? 'primary danger' : 'primary'}
+                  className={danger ? 'primary danger' : 'primary'}
                   disabled={
-                    (!name.trim() && dialog.type !== 'New project') || p.busy || checking || !!invalid
+                    (!name.trim() && !danger && dialog.type !== 'New project') || p.busy || checking || !!invalid
                   }
                 >
-                  {dialog.type === 'New project' ? 'Create project' : dialog.type}
+                  {dialog.type === 'New project' ? 'Create project' : dialog.type === 'Discard draft' ? 'Discard' : dialog.type}
                 </button>
               </div>
             </form>

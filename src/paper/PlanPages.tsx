@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { partFrame, type Design, type Part, type Point } from '../model'
 import { camera } from '../drawing/camera'
+import { toBuy } from '../shopping'
 import { allocate, assembly } from '../stock'
 import { printDimension } from './rows'
 import { Sheet } from './Sheet'
@@ -28,12 +29,21 @@ function cuts(design: Design) {
         <span>{reason}</span>
       </div>,
     )
+  for (const { blank: b, ids } of toBuy(design))
+    rows.push(
+      <div className="cc-need">
+        <strong>To buy · {ids.length}</strong>
+        <span>{b.material}</span>
+        <span>{[b.length, b.width, b.thickness].map(dim).join(' × ')}</span>
+        <span>{ids.join(', ')}</span>
+      </div>,
+    )
   for (const { blank: b, cuts, left } of runs) {
     const loss = cuts.reduce((n, c) => n + c.loss, 0)
     const info = (
       <div className="cc-stock-info">
         <b>
-          {b.id} · {b.source}
+          {b.id} · {b.source === 'buy' ? 'to buy' : b.source}
         </b>
         <span>
           {b.material} · {[b.length, b.width, b.thickness].map(dim).join(' × ')} · grain along {b.grain}

@@ -1,6 +1,5 @@
-import { MotionLayout } from './MotionLayout'
-import { useState, useEffect, useRef, type ReactNode } from 'react'
-import { HeartButton, VisibilityDialog } from './GalleryActions'
+import { useState, useEffect, type ReactNode } from 'react'
+import { CopyLink, HeartButton, VisibilityDialog } from './GalleryActions'
 import {
   Save,
   Files,
@@ -9,52 +8,22 @@ import {
   Redo2,
   Printer,
   Download,
+  History as HistoryIcon,
+
   LogOut,
-  X,
   ArrowUpRight,
   Pencil,
   RefreshCw,
 } from 'lucide-react'
 import type { Projects } from './projects'
-import type { PaperProps } from './model'
-import { Paper } from './paper'
-
-export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLElement>(null)
-  const [opener] = useState(() => document.activeElement)
-  // The page behind is inert. Without focus in the dialog, Escape has no target.
-  useEffect(() => {
-    if (!ref.current?.contains(document.activeElement)) ref.current?.focus({ preventScroll: true })
-    return () => {
-      if (document.activeElement === document.body && opener instanceof HTMLElement) opener.focus()
-    }
-  }, [opener])
-  return (
-    <MotionLayout
-      layoutKey={children}
-      className="overlay"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) close()
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') close()
-      }}
-    >
-      <section ref={ref} tabIndex={-1} className="dialog" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="row">
-          <h2>{title}</h2>
-          <div className="spacer" />
-          <button title="Close" onClick={close}>
-            <X />
-          </button>
-        </div>
-        {children}
-      </section>
-    </MotionLayout>
-  )
-}
+import { accountSite } from './accountSite'
+import { Revisions } from './Revisions'
+import { Modal } from './Modal'
+import { SignOutDialog } from './SignOutDialog'
+import { PrintPreview } from './PrintPreview'
 
 export function Account({ project: p }: { project: Projects }) {
+  const site = accountSite(location.hostname)
   return p.account ? (
     <button title={p.account.name + ' · Sign out'} onClick={p.logout}>
       <span className="user">{p.account.name}</span>
@@ -62,11 +31,11 @@ export function Account({ project: p }: { project: Projects }) {
     </button>
   ) : p.signIn ? (
     <button onClick={p.login}>Sign in</button>
-  ) : location.hostname.endsWith('.workers.dev') ? (
+  ) : site ? (
     <a
       className="site"
       title="Open the sign-in site. Local projects stay on this hostname."
-      href="https://crosscut.northstarsoftware.com"
+      href={site}
       target="_blank"
       rel="noreferrer"
     >
@@ -78,10 +47,10 @@ export function Account({ project: p }: { project: Projects }) {
 export function useProjectBar(p: Projects, blocked: boolean, alignment?: ReactNode) {
   const [withdraw, setWithdraw] = useState(false)
   const readOnly = !!p.doc.public
-  const modal = !!p.leaving || withdraw
+  const [history, setHistory] = useState(false)
+  const modal = !!p.leaving || !!p.losing || withdraw || history
   const [printing, print] = useState(false)
   const [name, rename] = useState<string | null>(null)
-  const [sheets, choose] = useState<PaperProps['sheets']>('both')
   const { unit, title } = p.design
   const close = () => print(false)
   const rev = p.dirty ? 0 : p.doc.revision
@@ -174,11 +143,22 @@ export function useProjectBar(p: Projects, blocked: boolean, alignment?: ReactNo
                 : 'Rev ' + rev + ' · ' + (p.account ? 'Saved' : 'On this device')}
           </small>
         )}
+        {!readOnly && p.account && (
+          <button
+            className="history-action"
+            title="Revisions"
+            aria-label="Revisions"
+            onClick={() => setHistory(true)}
+          >
+            <HistoryIcon size={14} />
+          </button>
+        )}
       </div>
       <div className="edit-controls">
         {readOnly ? (
           <>
             <HeartButton item={p.doc} p={p} />
+            <CopyLink id={p.doc.id} report={p.report} />
             {p.doc.mine ? (
               <button onClick={() => setWithdraw(true)}>Make private</button>
             ) : (
@@ -202,20 +182,21 @@ export function useProjectBar(p: Projects, blocked: boolean, alignment?: ReactNo
               <Redo2 />
             </button>
             {alignment}
-            <i />
-            <div className="switch">
-              {(['in', 'mm'] as const).map((u) => (
-                <button
-                  key={u}
-                  className={unit === u ? 'on' : ''}
-                  onClick={() => p.commit({ ...p.design, unit: u })}
-                >
-                  {u}
-                </button>
-              ))}
-            </div>
           </>
         )}
+        <i />
+        <div className="switch" role="group" aria-label={readOnly ? 'Units shown to you' : 'Units'}>
+          {(['in', 'mm'] as const).map((u) => (
+            <button
+              key={u}
+              aria-pressed={unit === u}
+              className={unit === u ? 'on' : ''}
+              onClick={() => p.setUnit(u)}
+            >
+              {u}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   )
@@ -263,6 +244,8 @@ export function useProjectBar(p: Projects, blocked: boolean, alignment?: ReactNo
         </button>
       </header>
       {withdraw && <VisibilityDialog p={p} item={p.doc} close={() => setWithdraw(false)} />}
+      {history && <Revisions p={p} item={p.doc} close={() => setHistory(false)} />}
+      <SignOutDialog project={p} />
       {p.leaving && (
         <Modal title="Save changes?" close={() => p.leave('')}>
           <p>
@@ -295,37 +278,7 @@ export function useProjectBar(p: Projects, blocked: boolean, alignment?: ReactNo
           </button>
         </div>
       )}
-      {printing && (
-        <div className="preview" role="dialog" aria-label="Print drawings">
-          <div className="bar">
-            <button onClick={close}>
-              <X />
-              Close
-            </button>
-            <div className="spacer" />
-            <select
-              aria-label="Drawing sheets"
-              value={sheets}
-              onChange={(e) => choose(e.target.value as typeof sheets)}
-            >
-              <option value="both">01 + 02 · Drawings</option>
-              <option value="all">All four sheets</option>
-              <option value="concept">01 · Concept</option>
-              <option value="parts">02 · Parts</option>
-              <option value="stock">03 · Stock and cuts</option>
-              <option value="assembly">04 · Assembly</option>
-            </select>
-            <div className="spacer" />
-            <button className="double-outline" onClick={() => window.print()}>
-              <Printer />
-              Print / PDF
-            </button>
-          </div>
-          <div className="pages">
-            <Paper design={p.design} revision={rev} sheets={sheets} />
-          </div>
-        </div>
-      )}
+      {printing && <PrintPreview design={p.design} revision={rev} close={close} />}
     </>
   )
   return { controls, header, modal: modal || printing, menuOpen: modal || printing || name !== null }

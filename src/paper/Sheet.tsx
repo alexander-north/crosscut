@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { PaperProps } from '../model'
+import { precision } from '../units'
 
 type DocumentInfo = Pick<PaperProps, 'design' | 'revision'>
 
@@ -23,7 +24,7 @@ export function Sheet({
         <div className="cc-face">{children}</div>
         <div className="cc-key">
           <span>Schematic · Written dimensions govern</span>
-          <span>≈ Rounded to {design.unit === 'in' ? '1/16″' : '1 mm'}</span>
+          <span>≈ Rounded to {precision[design.unit]}</span>
           {design.parts.some((part) => part.kind === 'reference') && (
             <span className="cc-ref">Reference only</span>
           )}

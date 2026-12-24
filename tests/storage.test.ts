@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { test, type TestContext } from 'node:test'
-import app from '../server/index'
+import app, { idTokenAlgorithm } from '../server/index'
 type Project = { id: string; revision: number; updatedAt: string; design: typeof design }
 
 // Run the production migration and SQL in memory. Only adapt the D1 methods
@@ -31,6 +31,7 @@ function database(t: TestContext) {
 const origin = 'https://studio.example'
 const issuer = 'https://identity.example/issuer'
 const key = generateKeyPairSync('ed25519')
+const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
 
 // Fake the provider's HTTP boundaries but require actual signed ID tokens,
@@ -38,12 +39,13 @@ const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('
 function allow(): RateLimit {
   return {limit: async () => ({success:true})}
 }
-function setup(t: TestContext) {
+function setup(t: TestContext, alg?: string, signedWith = alg ?? 'EdDSA') {
+  const pair = signedWith === 'RS256' ? rsa : key
   const { db, DB } = database(t)
   const env = {
     AUTH_LIMIT: allow(), READ_LIMIT: allow(), WRITE_LIMIT: allow(),
     APP_ORIGIN: origin, ISSUER: issuer, CLIENT_ID: 'test', CLIENT_SECRET: 'test-only',
-    SESSION_SECRET: crypto.randomUUID(), DB,
+    SESSION_SECRET: crypto.randomUUID(), DB, ...(alg !== undefined && { ID_TOKEN_ALG: alg }),
   }
   let claims: Record<string, unknown> = {}
   let challenge = ''
@@ -57,15 +59,15 @@ function setup(t: TestContext) {
           token_endpoint: issuer + '/token', jwks_uri: issuer + '/jwks',
         })
       case issuer + '/jwks':
-        return Response.json({ keys: [{ ...key.publicKey.export({ format: 'jwk' }), kid: 'test' }] })
+        return Response.json({ keys: [{ ...pair.publicKey.export({ format: 'jwk' }), kid: 'test' }] })
       case issuer + '/token': {
         const form = new URLSearchParams(String(init.body))
         assert.equal(new Headers(init.headers).get('authorization'), 'Basic ' + btoa('test:test%2Donly'))
         assert.equal(form.get('redirect_uri'), origin + '/auth/callback')
         assert.equal(form.get('code'), 'code')
         assert.equal(createHash('sha256').update(form.get('code_verifier')!).digest('base64url'), challenge)
-        const message = encode({ kid: 'test', alg: 'EdDSA' }) + '.' + encode(claims)
-        const signature = sign(null, Buffer.from(message + (signatureValid ? '' : 'invalid')), key.privateKey)
+        const message = encode({ kid: 'test', alg: signedWith }) + '.' + encode(claims)
+        const signature = sign(signedWith === 'RS256' ? 'sha256' : null, Buffer.from(message + (signatureValid ? '' : 'invalid')), pair.privateKey)
         return Response.json({
           access_token: 'unused', token_type: 'Bearer', id_token: message + '.' + signature.toString('base64url'),
         })
@@ -187,6 +189,61 @@ test('sign-in binds a one-time attempt to the browser and verifies the ID token'
   await failed(expired.path, expired.token)
   assert.equal(db.prepare('SELECT count(*) AS n FROM users').get()?.n, 1)
   assert.equal(db.prepare('SELECT count(*) AS n FROM sessions').get()?.n, 1)
+})
+
+test('the ID token algorithm is configurable, asymmetric only and enforced', async t => {
+  assert.equal(idTokenAlgorithm(), 'EdDSA')
+  assert.equal(idTokenAlgorithm(''), 'EdDSA')
+  assert.equal(idTokenAlgorithm('RS256'), 'RS256')
+  for (const value of ['none', 'HS256', 'HS512', 'rs256', 'EdDSA ']) assert.throws(() => idTokenAlgorithm(value))
+  await t.test('accepts the configured algorithm', async t => {
+    assert.match(await setup(t, 'RS256').login('alex'), /__Host-crosscut=/)
+  })
+  for (const [configured, signed] of [['RS256', 'EdDSA'], [undefined, 'RS256']])
+    await t.test('rejects ' + signed + ' when ' + (configured ?? 'the default') + ' is configured', async t => {
+      const { begin, request, db } = setup(t, configured, signed)
+      const { path, token } = await begin('alex')
+      assert.equal((await request(path, token)).headers.get('location'), '/?auth=error')
+      assert.equal(db.prepare('SELECT count(*) AS n FROM sessions').get()?.n, 0)
+    })
+  await t.test('refuses an unsafe setting before contacting the provider', async t => {
+    const { request, db } = setup(t, 'none')
+    const response = await request('/auth/login')
+    assert.doesNotMatch(response.headers.get('location') ?? '', /identity\.example/)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM sign_ins').get()?.n, 0)
+  })
+})
+
+test('only the owner can read earlier revisions, and restoring one is a checked save', async t => {
+  const { request, login } = setup(t)
+  const alice = await login('alice'), bob = await login('bob')
+  const { id } = await (await request('/api/projects', alice, 'POST', { design })).json() as Project
+  const url = '/api/projects/' + id
+  for (let revision = 1; revision < 55; revision++)
+    assert.equal((await request(url, alice, 'PUT', { revision, design: { ...design, title: 'Tray ' + (revision + 1) } })).status, 200)
+  type Page = { revisions: { revision: number; title: string; updatedAt: string }[]; more: boolean }
+  const page = async (query = '') => await (await request(url + '/revisions' + query, alice)).json() as Page
+  const latest = await page()
+  assert.equal(latest.revisions.length, 50)
+  assert.equal(latest.more, true)
+  assert.deepEqual([latest.revisions[0].revision, latest.revisions[0].title], [55, 'Tray 55'])
+  const rest = await page('?before=' + latest.revisions.at(-1)!.revision)
+  assert.deepEqual(rest.revisions.map(r => r.revision), [5, 4, 3, 2, 1])
+  assert.equal(rest.more, false)
+  const first = await (await request(url + '/revisions/1', alice)).json() as Project
+  assert.deepEqual([first.revision, first.design], [1, design])
+  for (const path of ['/revisions', '/revisions?before=3', '/revisions/1']) {
+    assert.equal((await request(url + path)).status, 401)
+    assert.equal((await request(url + path, bob)).status, 404)
+  }
+  for (const path of ['/revisions/0', '/revisions/x', '/revisions/99']) assert.equal((await request(url + path, alice)).status, 404)
+  assert.equal((await request(url + '/revisions?before=x', alice)).status, 400)
+  assert.equal((await request(url, alice, 'PUT', { revision: 54, design: first.design })).status, 409)
+  assert.equal((await request(url, alice, 'PUT', { revision: 55, design: first.design })).status, 200)
+  assert.deepEqual((await (await request(url + '/revisions/56', alice)).json() as Project).design, design)
+  assert.equal((await request(url + '/visibility', alice, 'PUT', { revision: 56, public: true })).status, 200)
+  for (const path of ['/revisions', '/revisions/1']) for (const cookie of [alice, bob])
+    assert.equal((await request(url + path, cookie)).status, 404)
 })
 
 test('sessions are private, expire, and can be revoked by the app', async t => {

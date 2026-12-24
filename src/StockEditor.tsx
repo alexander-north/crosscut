@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Copy, Plus, Trash2 } from 'lucide-react'
+import { Copy, Plus, ShoppingCart, Trash2 } from 'lucide-react'
 import type { Design, Part, Unit } from './model'
-import { Modal } from './ProjectBar'
+import { Modal } from './Modal'
+import { boardsFor, usualLength } from './shopping'
 import { allocate, type Blank, type Stock } from './stock'
-import { parseEdit } from './units'
+import { readField } from './units'
 import { printDimension } from './paper/rows'
 import './stock.css'
 
@@ -15,11 +16,10 @@ function draft(b: Blank, u: Unit): Entry {
 }
 
 // Opening a rounded measurement in another unit must not resnap the original.
-function read(raw: string, unit: Unit, prior?: number, positive = false) {
+function read(raw: string, unit: Unit, label: string, prior?: number, positive = false) {
   if (prior !== undefined && raw === show(prior, unit)) return prior
-  const n = parseEdit(raw, unit)
-  if (!Number.isFinite(n) || n > 1e6 || n < 0 || (positive && n < 1e-6))
-    throw Error('Check dimensions and allowances. Use positive stock sizes and nonnegative allowances.')
+  const n = readField(raw, unit, { key: label, label, positive })
+  if (n < 0) throw Error(label + ' cannot be negative.')
   return n
 }
 export function StockEditor({
@@ -35,27 +35,34 @@ export function StockEditor({
 }) {
   const { stock, unit } = design
   const base = selected?.kind === 'board' ? selected : design.parts.find((p) => p.kind === 'board')
-  const [rows, setRows] = useState(() => stock?.boards.map((b) => draft(b, unit)) ?? [])
+  const [saved] = useState(() => stock?.boards.map((b) => draft(b, unit)) ?? [])
+  const [rows, setRows] = useState(saved)
+  const [buying, setBuying] = useState(() => show(usualLength(unit), unit))
   const [kerf, setKerf] = useState(() => (stock ? show(stock.kerf, unit) : unit === 'in' ? '1/8' : '3'))
   const [trim, setTrim] = useState(() => (stock ? show(stock.trim, unit) : '0'))
   const [next, setNext] = useState(
     () => 1 + Math.max(0, ...rows.map((b) => Number(/^S(\d{1,6})$/.exec(b.id)?.[1] ?? 0))),
   )
-  function add(copy?: Entry) {
+  function append(entries: Omit<Entry, 'id'>[]) {
     let n = next
-    while (rows.some((b) => b.id === 'S' + n)) n++
-    const id = 'S' + n
-    setNext(n + 1)
+    const added = entries.map((entry) => {
+      while (rows.some((b) => b.id === 'S' + n)) n++
+      return { ...entry, id: 'S' + n++, order: undefined }
+    })
+    setNext(n)
+    setRows([...rows, ...added])
+  }
+  function add(copy?: Entry) {
     const blank: Blank = {
-      id,
+      id: '',
       material: base?.material || 'Pine',
       grain: 'length',
       source: 'board',
-      length: unit === 'in' ? 96 : 2400 / 25.4,
+      length: usualLength(unit),
       width: base?.width ?? 4,
       thickness: base?.thickness ?? 1,
     }
-    setRows([...rows, copy ? { ...copy, id, order: undefined } : draft(blank, unit)])
+    append([copy ?? draft(blank, unit)])
   }
   function update(row: Entry, patch: Partial<Entry>) {
     setRows(rows.map((r) => (r === row ? { ...r, ...patch } : r)))
@@ -63,11 +70,11 @@ export function StockEditor({
   let proposal: Stock | undefined,
     error = ''
   try {
-    const end = read(trim, unit, stock?.trim)
+    const end = read(trim, unit, 'Trim per end', stock?.trim)
     const boards = rows.map((r) => {
       const old = stock?.boards.find((b) => b.id === r.id)
       if (!r.material.trim()) throw Error(r.id + ' needs a material.')
-      const value = (key: (typeof sizes)[number]) => read(r[key], unit, old?.[key], true)
+      const value = (key: (typeof sizes)[number]) => read(r[key], unit, r.id + ' ' + key, old?.[key], true)
       const b = {
         ...r,
         material: r.material.trim(),
@@ -79,14 +86,28 @@ export function StockEditor({
         throw Error('Both trims consume ' + b.id + '. Reduce the trim or use longer stock.')
       return b
     })
-    proposal = { boards, kerf: read(kerf, unit, stock?.kerf), trim: end }
+    proposal = { boards, kerf: read(kerf, unit, 'Kerf per cut', stock?.kerf), trim: end }
   } catch (e) {
     error = (e as Error).message
   }
   const plan = proposal && allocate(design.parts, proposal)
   const dim = (n: number) => printDimension(n, unit).size
+  let suggestion: ReturnType<typeof boardsFor> | undefined,
+    unread = ''
+  if (proposal && plan?.missing.length)
+    try {
+      const length = read(buying, unit, 'New board length', undefined, true)
+      if (length <= 2 * proposal.trim) throw Error('New board length must exceed both trims.')
+      suggestion = boardsFor(
+        plan.missing.map((m) => m.part),
+        proposal,
+        length,
+      )
+    } catch (e) {
+      unread = (e as Error).message
+    }
   return (
-    <Modal title="Stock and cuts" close={close}>
+    <Modal title="Stock and cuts" close={close} form edited={rows !== saved}>
       <div className="stock-form">
         <p>
           Enter actual sizes in {unit === 'in' ? 'inches' : 'millimeters'}, or include a unit. Part length
@@ -122,6 +143,7 @@ export function StockEditor({
                   >
                     <option value="board">Board</option>
                     <option value="offcut">Offcut</option>
+                    <option value="buy">To buy</option>
                   </select>
                 </label>
                 <label>
@@ -194,6 +216,37 @@ export function StockEditor({
               <h3 className={plan.missing.length ? 'shortage' : ''}>
                 {plan.missing.length ? 'Shortage · ' + plan.missing.length + ' unplaced' : 'All boards fit'}
               </h3>
+              {!!plan.missing.length && (
+                <div className="buy">
+                  <label>
+                    New board length
+                    <input
+                      className="control"
+                      value={buying}
+                      aria-invalid={!!unread}
+                      onChange={(e) => setBuying(e.target.value)}
+                    />
+                  </label>
+                  <button
+                    className="double-outline"
+                    disabled={!suggestion?.boards.length || rows.length + suggestion.boards.length > 500}
+                    onClick={() => append(suggestion!.boards.map((b) => draft({ ...b, id: '' }, unit)))}
+                  >
+                    <ShoppingCart />
+                    {suggestion?.boards.length
+                      ? 'Add ' + suggestion.boards.length + (suggestion.boards.length > 1 ? ' boards' : ' board')
+                      : 'Add boards'}{' '}
+                    to buy
+                  </button>
+                  <p>
+                    {unread ||
+                      'This length is an assumption, not a store size. Check what your supplier sells in each width and thickness.' +
+                        (suggestion?.tooLong.length
+                          ? ' ' + suggestion.tooLong.map((p) => p.id).join(', ') + ' would need a longer board.'
+                          : '')}
+                  </p>
+                </div>
+              )}
               {plan.missing.map(({ part: p, reason }) => (
                 <div className="stock-need" key={p.id}>
                   <strong>

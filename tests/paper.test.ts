@@ -9,14 +9,14 @@ function part(id: string, values: Partial<Part> = {}): Part {
 }
 
 test('printed cuts retain precise sizes when the selected grid rounds them', () => {
-  assert.deepEqual(printDimension(4.5, 'mm'), { size: '4 1/2″', rounded: '≈114 mm' })
-  assert.deepEqual(printDimension(114 / 25.4, 'in'), { size: '114 mm', rounded: '≈4 1/2″' })
+  assert.deepEqual(printDimension(4.5, 'mm'), { size: '114.3 mm' })
+  assert.deepEqual(printDimension(114 / 25.4, 'in'), { size: '114 mm', rounded: '≈4 31/64″' })
   assert.deepEqual(printDimension(114 / 25.4, 'mm'), { size: '114 mm' })
   assert.deepEqual(printDimension(4.5, 'in'), { size: '4 1/2″' })
-  assert.deepEqual(printDimension(0.01, 'mm'), { size: '0.01″', rounded: '<1 mm' })
+  assert.deepEqual(printDimension(0.001, 'mm'), { size: '0.001″', rounded: '<0.1 mm' })
   assert.deepEqual(printDimension(1.00001, 'in'), { size: '1.00001″', rounded: '≈1″' })
-  const left = 2400 / 25.4 - 0.5
-  assert.equal(printDimension(left, 'in').size, '93.98819″')
+  const left = 2400 / 25.4 - 0.51
+  assert.equal(printDimension(left, 'in').size, '93.97819″')
   assert.equal(printDimension(left, 'in', true).size, left + '″')
 })
 

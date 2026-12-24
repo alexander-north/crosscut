@@ -39,7 +39,7 @@ For a new hand-written design, omit the marker to use the project unit and norma
 
 ## Measurements and placement
 
-Use `in` or `mm` for the project unit. Numbers and fractions such as `"3 1/2"` use that unit. Explicit suffixes such as `"3/4 in"`, `"20 mm"` and `"2 cm"` override it. Inputs follow the editor grid of 1/16 inch or 1 mm. Board dimensions must remain positive after rounding. Use 1 to 500 parts, each with a unique case-sensitive string ID of 1–32 ASCII letters, digits, hyphens or underscores, starting with a letter or digit.
+Use `in` or `mm` for the project unit. Numbers and fractions such as `"3 1/2"` use that unit. Explicit suffixes such as `"3/4 in"`, `"5 ft 6 in"`, `"20 mm"`, `"2 cm"` and `"1.2 m"` override it. Inputs keep the nearest 1/64 inch or 0.1 mm, the same as typing in the editor. Board dimensions must remain positive after rounding. Use 1 to 500 parts, each with a unique case-sensitive string ID of 1–32 ASCII letters, digits, hyphens or underscores, starting with a letter or digit.
 
 Each board or reference takes actual `length`, `width` and `thickness`. Its `orientation` maps these three dimensions to the world axes in that order. The default is `xyz`. Use `xzy` for a flat shelf spanning left to right. X increases right, Y up and Z toward the front.
 
@@ -73,4 +73,4 @@ The [backboard trial](public/stock-backboard.example.json) shows a complete desi
 }
 ```
 
-Use up to 500 pieces. Stock IDs are unique within the inventory and use 1–16 letters, digits, underscores or hyphens. The source is `board` or `offcut`. Grain runs along `length` or `width`. Allow usable length after trim. The other dimension must match the part width. Normal JSON uses the project unit or explicit suffixes. Portable exports tagged `exact-inches` preserve all stock measurements in inches and may include a preferred `order` of part IDs on each piece. Crosscut checks fit again before displaying any cut.
+Use up to 500 pieces. Stock IDs are unique within the inventory and use 1–16 letters, digits, underscores or hyphens. The source is `board`, `offcut` or `buy`. Use `buy` for a piece you still need. The planner fills owned pieces first. Grain runs along `length` or `width`. Allow usable length after trim. The other dimension must match the part width. Normal JSON uses the project unit or explicit suffixes. Portable exports tagged `exact-inches` preserve all stock measurements in inches and may include a preferred `order` of part IDs on each piece. Crosscut checks fit again before displaying any cut.

@@ -1,0 +1,111 @@
+.problem,
+.dialog .problem {
+  color: #a13029;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+input[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  border-color: #ad4235 !important;
+}
+.keep-editing {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: sticky;
+  bottom: -24px;
+  margin: 16px -24px -24px;
+  padding: 10px 24px;
+  background: #fff5df;
+  color: #654708;
+  clear: both;
+  z-index: 1;
+}
+.keep-editing button {
+  background: #ffffffb3;
+}
+.revisions {
+  max-height: 34vh;
+  overflow: auto;
+}
+.revisions .file[aria-pressed='true'] {
+  background: var(--sea);
+  color: var(--teal);
+}
+.shortcuts {
+  margin: 0;
+}
+.shortcuts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0;
+}
+.shortcuts dt {
+  font-weight: 570;
+}
+.shortcuts dd {
+  margin: 0;
+  color: var(--dim);
+  text-align: right;
+}
+.bulk {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  gap: 9px;
+  margin-top: 12px;
+}
+.bulk .field small {
+  position: static;
+  transform: none;
+}
+.bulk .field input {
+  margin-top: 6px;
+  padding-right: 8px;
+}
+.buy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.buy label {
+  width: 120px;
+}
+.buy p {
+  flex: 1 1 240px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+aside .bar > button:not(.add-part) {
+  padding-inline: 7px;
+}
+footer .help {
+  padding: 4px 6px;
+  margin-left: 6px;
+  flex: none;
+}
+footer .help svg {
+  width: 15px;
+  height: 15px;
+}
+.editor-bar .history-action {
+  padding: 4px;
+  color: var(--dim);
+}
+@media (max-width: 540px) {
+  .wide {
+    display: none;
+  }
+  .menu .wide {
+    display: inline;
+  }
+  .stock-form .keep-editing {
+    margin-inline: -16px;
+  }
+}

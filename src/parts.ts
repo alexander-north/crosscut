@@ -1,5 +1,6 @@
 import { size, type Unit, type Design, type Part, type Axis } from './model'
-import { parseEdit, format, snap, ticks } from './units'
+import { splitRow } from './csv'
+import { parseEdit, format, readField, snap, ticks } from './units'
 import { axes, move, resolve } from './design'
 
 export const orientations = {
@@ -68,17 +69,15 @@ export function readRows(text: string, design: Design) {
   if (!text.trim()) throw Error('Enter at least one row.')
   const parts = design.parts.slice()
   rows.forEach((row, i) => {
-    const cells = row.split(row.includes('\t') ? '\t' : ',').map((s) => s.trim())
+    const cells = splitRow(row)
     const [name, l, w, t, material, qty] = cells
     if (i === 0 && name.toLowerCase() === 'name' && l?.toLowerCase() === 'length') return
     const count = Number(qty || 1)
-    const [length, width, thickness] = [l, w, t].map((v) => parseEdit(v ?? '', design.unit))
     if (
       !name ||
       name.length > 160 ||
       cells.length > 6 ||
       material?.length > 160 ||
-      ![length, width, thickness].every((n) => n > 0 && n <= 1e6) ||
       !Number.isInteger(count) ||
       count < 1
     )
@@ -87,6 +86,19 @@ export function readRows(text: string, design: Design) {
           (i + 1) +
           '. Enter a name, three positive dimensions and an optional material and whole quantity.',
       )
+    const [length, width, thickness] = (
+      [
+        ['Length', l],
+        ['Width', w],
+        ['Thickness', t],
+      ] as const
+    ).map(([label, raw]) => {
+      try {
+        return readField(raw ?? '', design.unit, { key: label, label, positive: true })
+      } catch (e) {
+        throw Error('Check row ' + (i + 1) + '. ' + (e as Error).message)
+      }
+    })
     if (parts.length + count > 500) throw Error('A design holds up to 500 parts.')
     for (let j = 0; j < count; j++)
       parts.push({

@@ -1,8 +1,12 @@
 import { rememberCuts } from './stock'
-import { useEffect, useRef, useState } from 'react'
-import type { Design } from './model'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import type { Design, Unit } from './model'
 import { example, resolve } from './design'
 import { downloadDesign } from './exportDesign'
+import { record, same, type Step } from './history'
+import { draftKey, draftStore, forgetDrafts, keepDrafts, type Account, type Draft, type Store } from './drafts'
+import { mayLeave, parseRoute, routePath, type Jump, type Route } from './route'
 
 export type Document = {
   id: string
@@ -15,14 +19,16 @@ export type Document = {
   hearts?: number
   hearted?: boolean
 }
-type Account = { id: string; name: string }
+export type Revision = { revision: number; title: string; updatedAt: string }
 type Page = { projects: Document[]; more: boolean }
-type Draft = { design: Design; base?: Document }
 export type Recovery = Draft & { key: string }
 const libraryKey = 'crosscut.library.1'
 const endpoint = '/api/projects'
-const same = (a: Design, b: Design) => JSON.stringify(a) === JSON.stringify(b)
-const message = (error: unknown) => (error instanceof Error ? error.message : 'Could not save the project.')
+function message(error: unknown) {
+  if (error instanceof DOMException && ['QuotaExceededError', 'NS_ERROR_DOM_QUOTA_REACHED'].includes(error.name))
+    return 'This browser’s storage is full. Export this design as JSON, then delete projects you no longer need.'
+  return error instanceof Error ? error.message : 'Could not save the project.'
+}
 const stale = 'This project changed in another tab. Return to Projects to recover your draft.'
 const fresh = (design: Design): Document => ({
   id: '',
@@ -31,17 +37,11 @@ const fresh = (design: Design): Document => ({
   revision: 0,
   design,
 })
-function read<T>(storage: Storage, key: string): T | null {
+function read<T>(storage: Store, key: string): T | null {
   return JSON.parse(storage.getItem(key) ?? 'null')
 }
 function localDocs(): Document[] {
   return read<Document[]>(localStorage, libraryKey) ?? []
-}
-function draftStore(owner: Account | null) {
-  return owner ? sessionStorage : localStorage
-}
-function draftKey(owner: Account | null) {
-  return 'crosscut.pending.1.' + (owner?.id ?? 'guest')
 }
 
 // Keep earlier local work accessible without moving it into an account.
@@ -60,7 +60,7 @@ function recovery(owner: Account | null): Recovery[] {
   const key = prefix + '.imported'
   if (store.getItem(key)) return pending
   if (owner) {
-    const old = read<{ owner: string; doc: Document; design: Design }>(store, 'crosscut.session.1')
+    const old = read<{ owner: string; doc: Document; design: Design }>(sessionStorage, 'crosscut.session.1')
     if (old?.owner === owner.id && (!old.doc.id || !same(old.design, old.doc.design)))
       pending.push({ key, design: old.design, base: old.doc })
   } else {
@@ -154,14 +154,20 @@ export function useProjects() {
     setGuestPlan(null)
   }
   const [gallery, setGallery] = useState(false)
-  const [leaving, leave] = useState<'' | 'home' | 'login' | 'logout'>('')
+  const [leaving, leave] = useState<'' | 'home' | 'login' | 'logout' | Jump>('')
   const [home, setHome] = useState(true)
   const [projects, list] = useState<Document[]>([])
   const [more, setMore] = useState(false)
   const [drafts, setDrafts] = useState<Recovery[]>([])
+  // How many other drafts a requested sign-out would delete.
+  const [losing, setLosing] = useState(0)
   const journalId = useRef(crypto.randomUUID())
   const [history, setHistory] = useState<Design[]>([]),
     [future, setFuture] = useState<Design[]>([])
+  const step = useRef<Step>(null)
+  // A reader's unit for someone else's plan. It never touches the plan.
+  const [viewUnit, setViewUnit] = useState<Unit | null>(null)
+  const place = useRef<number>(window.history.state?.n ?? 0)
   const [saving, setSaving] = useState(false),
     [saveError, setSaveError] = useState('')
   const [needsLogin, setNeedsLogin] = useState(false)
@@ -169,6 +175,14 @@ export function useProjects() {
   const flight = useRef<Promise<boolean> | null>(null)
   const locked = useRef(false)
   const dirty = !same(design, doc.design)
+
+  // Number the entries, so an interrupted Back can return to where it started.
+  function visit(route: Route, replace = false) {
+    const path = routePath(route)
+    if (location.pathname + location.search + location.hash === path) replace = true
+    if (!replace) place.current++
+    window.history[replace ? 'replaceState' : 'pushState']({ n: place.current }, '', path)
+  }
 
   async function page(owner: Account | null, offset = 0, isPublic = false) {
     const result = isPublic
@@ -185,7 +199,7 @@ export function useProjects() {
     setMore(result.more)
   }
 
-  function enter(stored: Document) {
+  function enter(stored: Document, replace = false) {
     const next = resolve(stored.design)
     // Every editor gets a new journal, including after leaving a conflicted draft.
     journalId.current = crypto.randomUUID()
@@ -194,15 +208,18 @@ export function useProjects() {
     setDesign(next)
     setHistory([])
     setFuture([])
+    step.current = null
+    setViewUnit(null)
     setSaveError('')
     setHome(false)
     setNeedsLogin(false)
     setGallery(!!stored.public)
-    window.history.replaceState(null, '', (stored.public ? '#public/' : '#project/') + stored.id)
+    visit({ page: stored.public ? 'plan' : 'project', id: stored.id }, replace)
   }
 
   useEffect(() => {
     async function start() {
+      window.history.replaceState({ ...window.history.state, n: place.current }, '')
       let owner: Account | null = null
       try {
         const session = await api<{ user: Account | null; signIn: boolean }>('/api/session', null)
@@ -214,7 +231,7 @@ export function useProjects() {
       }
       if (new URLSearchParams(location.search).get('auth') === 'error') {
         report('Sign-in did not finish. Check your account and try again.')
-        window.history.replaceState(null, '', '/')
+        visit({ page: 'private' }, true)
       }
       const guestIntent = read<{ id: string; revision: number }>(sessionStorage, 'crosscut.publishGuest')
       if (guestIntent && owner) {
@@ -222,36 +239,82 @@ export function useProjects() {
         if (local) setGuestPlan(local)
         else clearGuest()
       } else if (guestIntent) clearGuest()
+      if (owner)
+        try {
+          keepDrafts(owner)
+        } catch {
+          report('Unsaved changes may not survive closing this tab. Save your work before you leave.')
+        }
       const pending = recovery(owner)
       setDrafts(pending)
-      const publicId = location.hash.match(/^#public\/([a-zA-Z0-9-]+)$/)?.[1]
-      if (publicId) {
-        try {
-          enter(await api<Document>('/api/public/' + publicId, owner))
-          return
-        } catch {
-          report('This public project is no longer available.')
-        }
-      }
-      if (publicId || location.hash === '#public') {
-        await page(owner, 0, true)
-        return
-      }
-      const id = location.hash.match(/^#project\/([a-zA-Z0-9-]+)$/)?.[1]
-      if (id && !pending.some((item) => item.base?.id === id)) {
-        try {
-          enter(await load(id, owner))
-          return
-        } catch {
-          report('Could not reopen that project. Choose one below.')
-        }
-      }
-      await page(owner)
+      const route = parseRoute(location.hash)
+      // Offer the draft first when the open project has one.
+      if (route.page === 'project' && pending.some((item) => item.base?.id === route.id)) {
+        visit({ page: 'private' }, true)
+        await page(owner)
+      } else await show(route, owner)
     }
     start()
       .catch((e) => report(message(e)))
       .finally(() => setReady(true))
   }, [])
+
+  // Show the route already in the address bar.
+  async function show(route: Route, owner: Account | null) {
+    if ('id' in route) {
+      const isPlan = route.page === 'plan'
+      try {
+        const path = '/api/public/' + encodeURIComponent(route.id)
+        enter(isPlan ? await api<Document>(path, owner) : await load(route.id, owner), true)
+        return
+      } catch {
+        report(
+          isPlan
+            ? 'This public project is no longer available.'
+            : 'Could not reopen that project. Choose one below.',
+        )
+      }
+      route = { page: isPlan ? 'public' : 'private' }
+    }
+    setHome(true)
+    list([])
+    setMore(false)
+    visit(route, true)
+    setDrafts(recovery(owner))
+    await page(owner, 0, route.page === 'public')
+  }
+
+  const unsaved = () =>
+    !home && (!same(active.current.design, active.current.doc.design) || !!flight.current)
+  useEffect(() => {
+    function moved() {
+      const { state } = window.history
+      const at: number = state?.n ?? place.current + 1
+      // A typed address has no number yet. Our own return lands on `place`.
+      if (state?.n === undefined) window.history.replaceState({ ...state, n: at }, '')
+      const by = at - place.current
+      if (!by) return
+      const route = parseRoute(location.hash)
+      // Finish the field being edited, as clicking away from it would.
+      const field = document.activeElement
+      if (!home && field instanceof HTMLInputElement && !field.closest('[role="dialog"]'))
+        flushSync(() => field.blur())
+      if (locked.current || !ready || !mayLeave()) {
+        window.history.go(-by)
+      } else if (unsaved()) {
+        window.history.go(-by)
+        leave({ route, at, by })
+      } else {
+        place.current = at
+        void run(() => show(route, account))
+      }
+    }
+    window.addEventListener('popstate', moved)
+    return () => window.removeEventListener('popstate', moved)
+  })
+  useEffect(() => {
+    document.title = home ? 'Crosscut · Woodworking plans' : design.title + ' · Crosscut'
+  }, [home, design.title])
 
   // Journal locally without publishing a saved revision. Explicitly preserve a recovered draft
   // until the user makes a copy. A saved project is never silently overwritten.
@@ -262,6 +325,7 @@ export function useProjects() {
         key = draftKey(account) + '.draft.' + journalId.current
       if (same(design, doc.design) && !flight.current) storage.removeItem(key)
       else storage.setItem(key, JSON.stringify({ base: doc, design }))
+      if (storage !== sessionStorage) sessionStorage.removeItem(key)
     } catch {
       report('Draft recovery is unavailable. Keep this tab open until saving finishes.')
     }
@@ -321,12 +385,15 @@ export function useProjects() {
     setSaveError('')
     journal()
   }
-  function commit(next: Design) {
+  // Nudges pass a key so a held arrow undoes in one step.
+  function commit(next: Design, nudge = '') {
     if (locked.current || active.current.doc.public) return
     try {
       const valid = rememberCuts(resolve(next))
       if (same(valid, active.current.design)) return
-      setHistory([...history.slice(-79), active.current.design])
+      const change = record(history, active.current.design, valid, step.current, nudge)
+      step.current = change.step
+      setHistory(change.history)
       setFuture([])
       edit(valid)
     } catch (e) {
@@ -335,6 +402,7 @@ export function useProjects() {
   }
   function undo() {
     if (history.length && !locked.current) {
+      step.current = null
       setFuture([design, ...future])
       setHistory(history.slice(0, -1))
       edit(history.at(-1)!)
@@ -342,6 +410,7 @@ export function useProjects() {
   }
   function redo() {
     if (future.length && !locked.current) {
+      step.current = null
       setHistory([...history, design])
       setFuture(future.slice(1))
       edit(future[0])
@@ -368,7 +437,7 @@ export function useProjects() {
     run(async () => {
       setDrafts(recovery(account))
       await page(account, offset, isPublic)
-      window.history.replaceState(null, '', isPublic ? '#public' : '/')
+      visit({ page: isPublic ? 'public' : 'private' })
     })
   const open = (id: string) =>
     run(async () =>
@@ -391,7 +460,7 @@ export function useProjects() {
       setMore(false)
       setGallery(isPublic)
       setHome(true)
-      window.history.replaceState(null, '', isPublic ? '#public' : '/')
+      visit({ page: isPublic ? 'public' : 'private' })
       await page(account, 0, isPublic)
     })
   const heart = (item: Document) =>
@@ -409,7 +478,7 @@ export function useProjects() {
   // Navigation never saves implicitly. Keep a single snapshot per Save,
   // including when edits are made while a request is still in flight.
   function navigate(target: typeof leaving, choice?: 'save' | 'discard') {
-    if (!home && !choice && (!same(active.current.design, active.current.doc.design) || flight.current)) {
+    if (!choice && unsaved()) {
       leave(target)
       return
     }
@@ -427,15 +496,24 @@ export function useProjects() {
       }
       if (target === 'logout') {
         await api('/auth/logout', account, 'POST')
+        if (account) forgetDrafts(account)
         window.location.replace('/')
         return
       }
-      setHome(true)
-      list([])
-      setMore(false)
-      window.history.replaceState(null, '', gallery ? '#public' : '/')
-      setDrafts(recovery(account))
-      await page(account, 0, gallery)
+      if (typeof target === 'object') {
+        // Repeat the Back or Forward that was held for this answer.
+        const arrived = new Promise((done) => {
+          window.addEventListener('popstate', done, { once: true })
+          setTimeout(done, 1000)
+        })
+        place.current = target.at
+        window.history.go(target.by)
+        await arrived
+        await show(target.route, account)
+        return
+      }
+      visit({ page: gallery ? 'public' : 'private' })
+      await show({ page: gallery ? 'public' : 'private' }, account)
     })
   }
   const toHome = () => navigate('home')
@@ -458,6 +536,31 @@ export function useProjects() {
         })
       list((all) => all.filter((p) => p.id !== item.id))
     })
+  const revisions = (id: string, before?: number) =>
+    api<{ revisions: Revision[]; more: boolean }>(
+      endpoint + '/' + encodeURIComponent(id) + '/revisions' + (before ? '?before=' + before : ''),
+      account,
+    )
+  const revision = (id: string, number: number) =>
+    api<Document>(endpoint + '/' + encodeURIComponent(id) + '/revisions/' + number, account)
+  // An ordinary save of an earlier design. It fails if the project has moved on.
+  const restore = (base: Document, earlier: Design) =>
+    run(async () => {
+      if (unsaved()) throw Error('Save or undo your changes before restoring a revision.')
+      const stored = await persist(account, resolve(earlier), base).catch((e: Error) => {
+        throw e.message === stale ? Error('This project changed in another tab. Reopen it, then restore.') : e
+      })
+      if (home) list((all) => [stored, ...all.filter((p) => p.id !== stored.id)])
+      else enter(stored)
+    })
+  function setUnit(unit: Unit) {
+    if (doc.public) setViewUnit(unit)
+    else commit({ ...design, unit })
+  }
+  const shown = useMemo(
+    () => (doc.public && viewUnit ? { ...design, unit: viewUnit } : design),
+    [doc.public, design, viewUnit],
+  )
   const exportJSON = () => downloadDesign(active.current.design)
   const recover = (draft: Recovery) =>
     run(async () => {
@@ -472,10 +575,40 @@ export function useProjects() {
       setDrafts(recovery(account))
       enter(stored)
     })
-  const logout = () => navigate('logout')
+  const discard = (draft: Recovery) =>
+    run(async () => {
+      const store = draftStore(account)
+      if (draft.key.endsWith('.imported')) store.setItem(draft.key, '1')
+      else {
+        const latest = read<Draft>(store, draft.key)
+        if (latest && !same(latest.design, draft.design)) {
+          setDrafts(recovery(account))
+          throw Error('This draft changed in another tab. Review it again before discarding.')
+        }
+        store.removeItem(draft.key)
+      }
+      setDrafts(recovery(account))
+    })
+  function logout() {
+    let others = 0
+    try {
+      const current = draftKey(account) + '.draft.' + journalId.current
+      others = recovery(account).filter((draft) => home || draft.key !== current).length
+    } catch {
+      /* storage may be disabled */
+    }
+    if (others) setLosing(others)
+    else void navigate('logout')
+  }
+  const staySignedIn = () => setLosing(0)
+  function signOutAnyway() {
+    setLosing(0)
+    void navigate('logout')
+  }
   function reauthenticate() {
     // Re-enter through the account chooser only after the current draft is
-    // safely in this tab. Recovery remains scoped to the original owner.
+    // safely in this browser. Recovery remains scoped to the original owner.
+    journal()
     try {
       const pending = read<Draft>(draftStore(account), draftKey(account) + '.draft.' + journalId.current)
       if (pending && same(pending.design, active.current.design)) {
@@ -497,7 +630,11 @@ export function useProjects() {
     leaving,
     leave,
     navigate,
-    design,
+    design: shown,
+    setUnit,
+    revisions,
+    revision,
+    restore,
     commit,
     open,
     browse,
@@ -507,6 +644,9 @@ export function useProjects() {
     dirty,
     signIn,
     logout,
+    losing,
+    staySignedIn,
+    signOutAnyway,
     busy,
     ready,
     error,
@@ -520,6 +660,7 @@ export function useProjects() {
     more,
     drafts,
     recover,
+    discard,
     saving,
     saveError,
     flush,

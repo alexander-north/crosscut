@@ -1,8 +1,10 @@
 import type { Design, Part } from './model'
+import { pack, startWork } from './packing'
 
 export interface Blank {
   id: string
-  source: 'board' | 'offcut'
+  // 'buy' is planned stock that is not on hand yet.
+  source: 'board' | 'offcut' | 'buy'
   material: string
   length: number
   width: number
@@ -27,6 +29,8 @@ const matches = (r: Run, p: Part) =>
   material(r.blank.material) === material(p.material) &&
   equal(r.blank.thickness, p.thickness) &&
   equal(r.across, p.width)
+
+const toBuy = (b: Blank) => Number(b.source === 'buy')
 
 function arrange(parts: Part[], stock: Stock, keep: boolean) {
   const { kerf, trim } = stock
@@ -54,7 +58,7 @@ function arrange(parts: Part[], stock: Stock, keep: boolean) {
   const missing: Shortage[] = []
   for (const part of [...waiting.values()].sort((a, b) => b.length - a.length)) {
     const compatible = runs.filter((r) => matches(r, part))
-    const best = compatible.filter((r) => fits(r, part)).sort((a, b) => a.left - b.left)[0]
+    const best = compatible.filter((r) => fits(r, part)).sort((a, b) => toBuy(a.blank) - toBuy(b.blank) || a.left - b.left)[0]
     if (best) place(best, part)
     else
       missing.push({
@@ -70,10 +74,57 @@ function arrange(parts: Part[], stock: Stock, keep: boolean) {
 }
 
 export function allocate(parts: Part[], stock: Stock) {
+  const plan = greedy(parts, stock)
+  return plan.missing.length ? regroup(parts, stock, plan) : plan
+}
+function greedy(parts: Part[], stock: Stock) {
   const kept = arrange(parts, stock, true)
   if (!kept.missing.length || !stock.boards.some((b) => b.order?.length)) return kept
   const fresh = arrange(parts, stock, false)
   return fresh.missing.length < kept.missing.length ? fresh : kept
+}
+
+// Longest-first can strand a piece that another grouping would fit. Try a few
+// fixed groupings of each short section and use one only if it places more.
+function regroup(parts: Part[], stock: Stock, plan: ReturnType<typeof arrange>) {
+  const work = startWork()
+  const runs = [...plan.runs]
+  let missing = plan.missing
+  const boards = parts.filter((p) => p.kind === 'board')
+  for (const { part } of plan.missing) {
+    if (!missing.some((m) => m.part === part)) continue
+    const same = (p: Part) =>
+      material(p.material) === material(part.material) &&
+      equal(p.thickness, part.thickness) &&
+      equal(p.width, part.width)
+    const at = plan.runs.flatMap((run, i) => (matches(run, part) ? [i] : []))
+    if (!at.length) continue
+    const room = (i: number) => Math.max(0, plan.runs[i].span - 2 * stock.trim)
+    const pieces = boards.filter(same)
+    const usable = pieces.filter((p) => at.some((i) => p.length <= room(i) + eps))
+    let short = missing.filter((m) => same(m.part)).length
+    const attempt = (order: number[], take: string[][]) => {
+      const blanks = order.map((i, n) => ({ ...stock.boards[i], order: take[n] }))
+      const next = arrange(pieces, { ...stock, boards: blanks }, true)
+      if (next.missing.length >= short) return
+      short = next.missing.length
+      order.forEach((i, n) => (runs[i] = { ...next.runs[n], blank: stock.boards[i] }))
+      missing = [...missing.filter((m) => !same(m.part)), ...next.missing]
+    }
+    for (const direction of [1, -1]) {
+      if (!short) break
+      const order = [...at].sort(
+        (a, b) =>
+          toBuy(stock.boards[a]) - toBuy(stock.boards[b]) || direction * (room(a) - room(b)) || a - b,
+      )
+      attempt(order, pack(usable, order.map(room), stock.kerf, work).cuts)
+    }
+    if (!short) continue
+    // Short pieces first places the most when there is not enough for all.
+    const shortest = [...usable].sort((a, b) => a.length - b.length).map((p) => p.id)
+    attempt(at, at.map(() => shortest))
+  }
+  return { runs, missing: missing.sort((a, b) => b.part.length - a.part.length) }
 }
 
 export function rememberCuts(design: Design): Design {

@@ -2,7 +2,7 @@ import { z } from 'zod'
 const dimension = z.number().min(0.000001).max(1e6)
 export const blank = z.strictObject({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,16}$/),
-  source: z.enum(['board', 'offcut']),
+  source: z.enum(['board', 'offcut', 'buy']),
   material: z.string().max(160).regex(/\S/),
   grain: z.enum(['length', 'width']),
   length: dimension,

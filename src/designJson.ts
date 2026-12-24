@@ -9,7 +9,7 @@ const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/,
   'Use 1–32 letters, digits, underscores or hyphens, starting with a letter or digit.').meta({id:'PartId'})
 const label = z.string().min(1).max(160).regex(/\S/, 'Enter a nonempty name.').meta({id:'Label'})
 const length = z.union([z.number(), z.string().max(64).regex(/\S/)])
-  .describe('Number or fraction in the project unit. Strings may include in, mm or cm.').meta({id:'Measurement'})
+  .describe('Number or fraction in the project unit. Strings may include in, ft, mm, cm or m.').meta({id:'Measurement'})
 const edge = z.literal([0, 0.5, 1]).describe('Minimum edge (0), center (0.5) or maximum edge (1). Defaults to 0.').meta({id:'Edge'})
 const anchor = z.strictObject({
   target: id, from: edge.optional(), to: edge.optional(), offset: length.optional(),

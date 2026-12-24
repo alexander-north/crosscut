@@ -38,11 +38,11 @@ test('a typed title wins, and blank text creates a blank design',()=>{
   assert.equal(parseDesignJson(input([board])).title,'Untitled project')
 })
 
-test('metric, fractional, explicit and signed measurements use the editor grids',()=>{
+test('metric, fractional, explicit and signed measurements keep typed precision',()=>{
   const [part]=parseDesignJson(input([{...board,length:500,width:'4 1/2 in',thickness:'18 mm',
     x:-40,y:'-1/2 in',z:'12.6',orientation:'yzx'}],'mm')).parts
   assert.deepEqual(size(part),{x:18/25.4,y:500/25.4,z:4.5})
-  assert.deepEqual([part.x,part.y,part.z],[-40/25.4,-.5,13/25.4])
+  assert.deepEqual([part.x,part.y,part.z],[-40/25.4,-.5,12.6/25.4])
   assert.equal(part.id,board.id)
 })
 

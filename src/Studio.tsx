@@ -9,7 +9,7 @@ import { Alignment } from './Alignment'
 import { MovePad } from './drawing/MovePad'
 import { useSketch } from './drawing/SketchOverlay'
 import { ticks, format } from './units'
-import { ClipboardPaste, SquareTerminal } from 'lucide-react'
+import { ClipboardPaste, Keyboard, ListChecks, SquareTerminal } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { useProjectBar } from './ProjectBar'
 import { useProjects } from './projects'
@@ -35,7 +35,9 @@ import {
 } from 'lucide-react'
 import { Projection } from './drawing'
 import { isAngled, views, type Design, type Part, type Point, type View } from './model'
-import { without } from './parts'
+import { duplicateParts, removeParts } from './bulk'
+import { BulkActions } from './BulkActions'
+import { Shortcuts } from './Shortcuts'
 import { useWorkspace } from './workspace'
 
 function Pane({
@@ -104,6 +106,8 @@ export function Studio() {
 function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
   const { design, commit, error, report } = project
   const readOnly = !!project.doc.public
+  // Taps add to the selection, for touch and for anyone who prefers it to Shift.
+  const [choosing, setChoosing] = useState(false)
   const [picked, pick] = useState<string[]>(() => [
     design.parts.find((p) => p.kind === 'board')?.id ?? design.parts[0]?.id ?? '',
   ])
@@ -133,7 +137,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
   if (!ids.length && part) ids.push(part.id)
   const many = ids.length > 1
   function select(id: string, additive = false) {
-    if (!additive) {
+    if (!additive && !choosing) {
       pick([id])
       return
     }
@@ -143,10 +147,46 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
     const target = next.parts.find((p) => p.id === id)
     if (target && !parts.some((p) => p.id === id)) tools.visibility([target.id], true)
     commit(next)
-    if (target) select(target.id)
+    if (target) pick([target.id])
   }
+  const refocus = useRef(false)
+  function remove(gone: string[]) {
+    const at = parts.findIndex((p) => gone.includes(p.id))
+    const left = parts.filter((p) => !gone.includes(p.id))
+    commit(removeParts(design, gone))
+    pick(left.length ? [left[Math.min(at, left.length - 1)].id] : [])
+    refocus.current = true
+    notify({
+      text: (gone.length > 1 ? gone.length + ' parts' : gone[0]) + ' removed · Ctrl+Z to undo',
+      long: true,
+    })
+  }
+  // The focused row is gone. Continue from the next one instead of the page.
+  useEffect(() => {
+    if (!refocus.current) return
+    refocus.current = false
+    if (document.activeElement === document.body)
+      (
+        document.querySelector<HTMLElement>('.list .primary-part > button') ??
+        document.querySelector<HTMLElement>('aside .add-part')
+      )?.focus()
+  })
+  function duplicate() {
+    try {
+      const { design: next, added } = duplicateParts(design, ids)
+      commit(next)
+      tools.visibility(added, true)
+      pick(added)
+      notify({ text: added.length + ' parts duplicated' })
+    } catch (e) {
+      report((e as Error).message)
+    }
+  }
+  const [notice, notify] = useState<{ text: string; long?: boolean } | null>(null)
+  const note = (text: string) => notify({ text, long: true })
   const [planning, setPlanning] = useState(false)
-  const editor = usePartEditor({ design, part, apply, report })
+  const [helping, setHelping] = useState(false)
+  const editor = usePartEditor({ design, part, apply, report, notify: note, remove: (id) => remove([id]) })
   const pencil = useSketch(design, apply, report)
   const drawing = pencil.enabled && !readOnly
   const measured = editor.proposal?.parts ?? parts
@@ -157,14 +197,13 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
   const shortage = unplaced.size
   const bar = useProjectBar(
     project,
-    !!editor.dialog || planning,
+    !!editor.dialog || planning || helping,
     <Alignment design={design} ids={ids} apply={commit} report={report} />,
   )
   const clipboard = useRef<{ source: Part[]; count: number } | null>(null)
-  const [notice, notify] = useState<{ text: string; deleted?: boolean } | null>(null)
   useEffect(() => {
     if (!notice) return
-    const timer = setTimeout(() => notify(null), notice.deleted ? 4000 : 1800)
+    const timer = setTimeout(() => notify(null), notice.long ? 5000 : 1800)
     return () => clearTimeout(timer)
   }, [notice])
   useEffect(() => {
@@ -173,11 +212,10 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
         event.defaultPrevented ||
         event.isComposing ||
         event.altKey ||
-        event.shiftKey ||
         bar.menuOpen ||
         planning ||
+        helping ||
         editor.dialog ||
-        readOnly ||
         preview ||
         project.busy ||
         !project.ready
@@ -188,9 +226,17 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
         event.target.closest('input, textarea, select, [contenteditable], [role="dialog"]')
       )
         return
+      if (event.key === '?' && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault()
+        setHelping(true)
+        return
+      }
+      const arrow = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(event.key)
+      if (readOnly || (event.shiftKey && !arrow)) return
       if (window.getSelection()?.toString()) return
       if (event.key === 'Escape' && many && !drawing) {
-        select(part.id)
+        pick([part.id])
+        setChoosing(false)
         return
       }
       const modified = event.ctrlKey || event.metaKey
@@ -208,11 +254,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
         return
       }
       if (modified && (key === 'z' || key === 'y')) notify(null)
-      if (
-        !modified &&
-        part &&
-        ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(event.key)
-      ) {
+      if (!modified && part && arrow) {
         event.preventDefault()
         const axis =
           key === 'pageup' || key === 'pagedown'
@@ -220,22 +262,19 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
             : key === 'arrowleft' || key === 'arrowright'
               ? 'x'
               : 'y'
-        const delta = (['arrowleft', 'arrowdown', 'pagedown'].includes(key) ? -1 : 1) / ticks(unit)
+        const distance = event.shiftKey ? (unit === 'in' ? 1 : 10 / 25.4) : 1 / ticks(unit)
+        const delta = ['arrowleft', 'arrowdown', 'pagedown'].includes(key) ? -distance : distance
         try {
-          commit(translate(design, ids, { [axis]: delta }))
+          commit(translate(design, ids, { [axis]: delta }), axis + ' ' + ids.join(' '))
         } catch (e) {
           report((e as Error).message)
         }
         return
       }
       if (event.repeat) return
-      if (!modified && key === 'delete' && part) {
+      if (!modified && (key === 'delete' || key === 'backspace') && part) {
         event.preventDefault()
-        commit(ids.reduce((d, id) => without(d, id), design))
-        notify({
-          text: (many ? ids.length + ' parts' : part.id) + ' removed · Ctrl+Z to undo',
-          deleted: true,
-        })
+        remove(ids)
       } else if (modified && key === 'c' && part) {
         event.preventDefault()
         clipboard.current = { source: parts.filter((p) => ids.includes(p.id)), count: 0 }
@@ -282,6 +321,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
   }
   const drag = {
     selection: ids,
+    additive: choosing,
     magnetic: tools.magnetic,
     parts: show,
     hiddenParts,
@@ -312,7 +352,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
     >
       {bar.header}
       {(!project.ready || project.busy) && <div className="loading" aria-busy="true" />}
-      <main style={tools.style} inert={bar.modal || planning}>
+      <main style={tools.style} inert={bar.modal || planning || helping}>
         <div ref={tools.paneArea} className="workspace">
           <div className="bar editor-bar">
             {bar.controls}
@@ -428,6 +468,14 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
             <div className="spacer" />
             {tools.zoom > 1 && <small className="pan-tip">Shift + drag to pan</small>}Grid ·{' '}
             {unit === 'in' ? '1/16″' : '1 mm'}
+            <button
+              className="help"
+              title="Shortcuts and measurements (?)"
+              aria-label="Shortcuts and measurements"
+              onClick={() => setHelping(true)}
+            >
+              <Keyboard />
+            </button>
           </footer>
         </div>
         {tools.divider}
@@ -439,13 +487,22 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
             <div className="spacer" />
             {!readOnly && (
               <>
+                <button
+                  title="Select multiple"
+                  aria-label="Select multiple"
+                  aria-pressed={choosing}
+                  className={choosing ? 'active' : ''}
+                  onClick={() => setChoosing(!choosing)}
+                >
+                  <ListChecks />
+                </button>
                 <button title="Move by instruction" onClick={() => editor.set('move')}>
                   <SquareTerminal />
                 </button>
                 <button title="Paste parts" onClick={() => editor.set('paste')}>
                   <ClipboardPaste />
                 </button>
-                <button className="double-outline" onClick={() => editor.set('create')}>
+                <button className="double-outline add-part" onClick={() => editor.set('create')}>
                   <Plus />
                   Add part
                 </button>
@@ -468,7 +525,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
                 >
                   <button
                     aria-pressed={ids.includes(p.id)}
-                    aria-keyshortcuts="Delete Control+C Control+V"
+                    aria-keyshortcuts="Delete Backspace Control+C Control+V"
                     title={p.name}
                     onClick={(event) => select(p.id, event.shiftKey)}
                   >
@@ -523,13 +580,17 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
             ) : (
               <>
                 {many ? (
-                  <div className="inspector">
-                    <h2>{ids.length} parts selected</h2>
-                    <p>
-                      Align in the toolbar or move together with the arrow keys. Shift-click to change the
-                      selection.
-                    </p>
-                  </div>
+                  <BulkActions
+                    key={ids.join(' ') + unit}
+                    design={design}
+                    ids={ids}
+                    hidden={tools.hidden}
+                    apply={commit}
+                    duplicate={duplicate}
+                    remove={() => remove(ids)}
+                    show={(visible) => tools.visibility(ids, visible)}
+                    notify={note}
+                  />
                 ) : (
                   editor.inspector
                 )}
@@ -553,6 +614,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
         <StockEditor design={design} selected={part} commit={commit} close={() => setPlanning(false)} />
       )}
       {editor.dialog}
+      {helping && <Shortcuts unit={unit} close={() => setHelping(false)} />}
       {error && (
         <button className="error" role="alert" onClick={() => report('')}>
           {error} ×

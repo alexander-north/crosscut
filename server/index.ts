@@ -17,6 +17,7 @@ type Bindings = {
   CLIENT_ID: string
   CLIENT_SECRET: string
   SESSION_SECRET: string
+  ID_TOKEN_ALG?: string
 }
 type User = { id: string; name: string }
 type Env = { Bindings: Bindings; Variables: { user: User } }
@@ -79,7 +80,17 @@ async function hashToken(secret: string, token: string) {
   return btoa(String.fromCharCode(...new Uint8Array(bytes)))
 }
 
+// Asymmetric only. With 'none' or HS* the token would prove nothing about the
+// provider, or would trust anyone who holds the client secret.
+const signingAlgorithms = ['EdDSA', 'Ed25519', 'ES256', 'ES384', 'ES512', 'PS256', 'PS384', 'PS512', 'RS256', 'RS384', 'RS512']
+export function idTokenAlgorithm(value?: string) {
+  const algorithm = value || 'EdDSA'
+  if (!signingAlgorithms.includes(algorithm)) throw new Error('Unsupported ID token algorithm')
+  return algorithm
+}
+
 async function provider(env: Bindings) {
+  idTokenAlgorithm(env.ID_TOKEN_ALG)
   const issuer = new URL(env.ISSUER)
   const metadata = await oauth.processDiscoveryResponse(issuer,
     await oauth.discoveryRequest(issuer, { signal: AbortSignal.timeout(8000) }))
@@ -127,7 +138,7 @@ app.get(callbackPath, async c => {
   if (!signIn) return c.redirect('/?auth=error')
   deleteCookie(c, signInCookie, cookieOptions)
   const { metadata } = await provider(c.env)
-  const client: oauth.Client = { client_id: CLIENT_ID, id_token_signed_response_alg: 'EdDSA' }
+  const client: oauth.Client = { client_id: CLIENT_ID, id_token_signed_response_alg: idTokenAlgorithm(c.env.ID_TOKEN_ALG) }
   const params = oauth.validateAuthResponse(metadata, client, new URL(c.req.url), signIn.state)
   const response = await oauth.authorizationCodeGrantRequest(
     metadata, client, oauth.ClientSecretBasic(CLIENT_SECRET), params, APP_ORIGIN + callbackPath,
@@ -276,6 +287,34 @@ app.get('/api/projects/:id', async c => {
     SELECT id, title, revision, updated_at AS updatedAt, document
     FROM revisions WHERE owner_id = ? AND id = ? AND NOT EXISTS (SELECT 1 FROM publications p WHERE p.id=revisions.id) ORDER BY revision DESC LIMIT 1
   `).bind(c.get('user').id, c.req.param('id')).first<{
+    id: string; title: string; revision: number; updatedAt: string; document: string
+  }>()
+  if (!row) return c.json(missing, 404)
+  const { document, ...summary } = row
+  return c.json({ ...summary, design: JSON.parse(document) })
+})
+
+// Earlier saves of a private project. Each is immutable, so restoring one is an
+// ordinary save of its design as the next revision.
+app.get('/api/projects/:id/revisions', async c => {
+  const before = z.coerce.number().int().positive().optional().safeParse(c.req.query('before'))
+  if (!before.success) return c.json({ error: 'Invalid revision.' }, 400)
+  const { results } = await c.env.DB.prepare(`
+    SELECT revision, title, updated_at AS updatedAt FROM revisions
+    WHERE owner_id = ? AND id = ? AND revision < ? AND NOT EXISTS (SELECT 1 FROM publications p WHERE p.id=revisions.id)
+    ORDER BY revision DESC LIMIT 51
+  `).bind(c.get('user').id, c.req.param('id'), before.data ?? Number.MAX_SAFE_INTEGER)
+    .all<{ revision: number; title: string; updatedAt: string }>()
+  if (!results.length) return c.json(missing, 404)
+  return c.json({ revisions: results.slice(0, 50), more: results.length > 50 })
+})
+app.get('/api/projects/:id/revisions/:revision', async c => {
+  const revision = z.coerce.number().int().positive().safeParse(c.req.param('revision'))
+  if (!revision.success) return c.json(missing, 404)
+  const row = await c.env.DB.prepare(`
+    SELECT id, title, revision, updated_at AS updatedAt, document FROM revisions
+    WHERE owner_id = ? AND id = ? AND revision = ? AND NOT EXISTS (SELECT 1 FROM publications p WHERE p.id=revisions.id)
+  `).bind(c.get('user').id, c.req.param('id'), revision.data).first<{
     id: string; title: string; revision: number; updatedAt: string; document: string
   }>()
   if (!row) return c.json(missing, 404)

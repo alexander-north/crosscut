@@ -238,7 +238,8 @@
                     "type": "string",
                     "enum": [
                       "board",
-                      "offcut"
+                      "offcut",
+                      "buy"
                     ]
                   },
                   "material": {
@@ -463,7 +464,8 @@
                     "type": "string",
                     "enum": [
                       "board",
-                      "offcut"
+                      "offcut",
+                      "buy"
                     ]
                   },
                   "material": {
@@ -560,7 +562,7 @@
           "pattern": "\\S"
         }
       ],
-      "description": "Number or fraction in the project unit. Strings may include in, mm or cm."
+      "description": "Number or fraction in the project unit. Strings may include in, ft, mm, cm or m."
     },
     "Anchor": {
       "type": "object",

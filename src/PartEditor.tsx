@@ -1,81 +1,27 @@
 import { Projection } from './drawing'
 import { HardwarePicker, hardwareFields, hardwareName, hardwarePreset, normalizeHardware } from './hardware'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Copy, Link2, Trash2, PencilLine } from 'lucide-react'
 import type { Part, Unit, Design, Axis, Anchor, RotationStep } from './model'
 import { axes, move, resolve, rotatePart } from './design'
-import { format, measure, parseEdit, approximate, snap, ticks } from './units'
-import { orientations, edges, kinds, nextId, newBoard, change, without, readRows, instruction } from './parts'
-import { Modal } from './ProjectBar'
+import { Field } from './Field'
+import { format, measure, approximate, readField, rounding, snap, MeasurementError } from './units'
+import { orientations, edges, kinds, nextId, newBoard, change, readRows, instruction } from './parts'
+import { Modal } from './Modal'
 
 type Editor = {
   design: Design
   part?: Part
   apply: (next: Design, id?: string) => void
   report: (message: string) => void
+  notify: (message: string) => void
 }
+type Problem = { field?: string; message: string } | null
+const problemFrom = (e: unknown): Problem => ({
+  field: e instanceof MeasurementError ? e.field : undefined,
+  message: (e as Error).message,
+})
 type Input = 'create' | 'duplicate' | 'edit' | 'paste' | 'move' | 'remove' | 'links' | ''
-function Field({
-  value,
-  label,
-  onChange,
-  onPreview,
-  unit,
-}: {
-  value: number
-  label: string
-  unit: Unit
-  onChange: (n: number) => void
-  onPreview: (n: number | null) => void
-}) {
-  const shown = measure(value, unit)
-  const [input, set] = useState(shown)
-  useEffect(() => set(shown), [shown])
-  function draft(raw: string) {
-    set(raw)
-    const n = parseEdit(raw, unit)
-    onPreview(raw === shown || !Number.isFinite(n) ? null : n)
-  }
-  return (
-    <label className="field">
-      {label}
-      <span>
-        <input
-          aria-label={label}
-          title={
-            format(value, unit) +
-            (approximate(value, unit) ? ' · Rounded display. The model retains the original size.' : '')
-          }
-          value={input}
-          onFocus={(e) => e.target.select()}
-          onChange={(e) => draft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-              e.preventDefault()
-              const n = parseEdit(input, unit)
-              if (Number.isFinite(n)) draft(measure(n + (e.key === 'ArrowUp' ? 1 : -1) / ticks(unit), unit))
-            }
-            if (e.key === 'Enter') e.currentTarget.blur()
-            if (e.key === 'Escape') {
-              e.currentTarget.value = shown
-              e.currentTarget.blur()
-            }
-          }}
-          onBlur={(e) => {
-            const raw = e.target.value
-            onPreview(null)
-            set(shown)
-            if (raw !== shown) onChange(parseEdit(raw, unit))
-          }}
-        />
-        <small>
-          {approximate(value, unit) && input === shown ? '≈ ' : ''}
-          {unit}
-        </small>
-      </span>
-    </label>
-  )
-}
 const dims = ['length', 'width', 'thickness'] as const
 function caption(p: Part, key: (typeof dims)[number]) {
   if (key === 'width' && p.orientation[1] === 'z') return 'Depth'
@@ -104,15 +50,18 @@ function Details({
   edit,
   close,
   apply,
-  report,
+  notify,
 }: Editor & { initial: Part; edit: boolean; close: () => void }) {
   const [part, set] = useState(initial)
   const unit = design.unit
   const fields = measurements(part)
   const [draft, write] = useState<Record<string, string>>({})
+  const [problem, setProblem] = useState<Problem>(null)
+  // Typed positions still apply after the size fields change meaning.
+  const keepPosition = () => write(({ x, y, z }) => JSON.parse(JSON.stringify({ x, y, z })))
   const positions = axes.map((key) => ({ key, label: key.toUpperCase(), value: part[key] }))
   function selectKind(kind: Part['kind']) {
-    write({})
+    if (kind === 'hardware' || part.kind === 'hardware') keepPosition()
     const id = edit ? part.id : nextId(design.parts, kind)
     if (kind === 'hardware') {
       set(snappedPreset(hardwarePreset({ ...part, id }, 'screw'), unit))
@@ -125,27 +74,39 @@ function Details({
     const updated = { ...part, name: part.name.trim(), material: part.material.trim() }
     if (!updated.name) throw Error('Enter a part name.')
     const pos: Partial<Record<Axis, number>> = {}
-    for (const { key: k, value } of [...fields, ...positions]) {
+    const notes: string[] = []
+    for (const { key: k, label, value } of [...fields, ...positions]) {
       const val = draft[k]
       if (val === undefined || val === measure(value, unit)) continue
-      const n = parseEdit(val, unit)
-      if (k === 'x' || k === 'y' || k === 'z') pos[k] = n
+      const place = k === 'x' || k === 'y' || k === 'z'
+      const n = readField(val, unit, { key: k, label, positive: !place })
+      const note = rounding(val, unit)
+      if (note) notes.push(note)
+      if (place) pos[k] = n
       else updated[k] = n
     }
     const p = move(normalizeHardware(updated), pos)
-    return edit ? change(design, p) : resolve({ ...design, parts: [...design.parts, p] })
+    const next = edit ? change(design, p) : resolve({ ...design, parts: [...design.parts, p] })
+    return { next, notes }
   }
   return (
-    <Modal title={(edit ? 'Edit ' : 'Add ') + part.id} close={close}>
+    <Modal title={(edit ? 'Edit ' : 'Add ') + part.id} close={close} form edited={part !== initial}>
       <form
         className="entry"
+        onInput={() => setProblem(null)}
         onSubmit={(e) => {
           e.preventDefault()
+          const { elements } = e.currentTarget
           try {
-            apply(proposal(), part.id)
+            const { next, notes } = proposal()
+            apply(next, part.id)
+            if (notes.length) notify(notes.join(' · '))
             close()
-          } catch (e) {
-            report((e as Error).message)
+          } catch (error) {
+            const found = problemFrom(error)
+            setProblem(found)
+            const field = found?.field && elements.namedItem(found.field)
+            if (field instanceof HTMLInputElement) field.focus()
           }
         }}
       >
@@ -186,7 +147,7 @@ function Details({
           <HardwarePicker
             part={part}
             onChange={(p) => {
-              write({})
+              keepPosition()
               set(snappedPreset(p, unit))
             }}
           />
@@ -214,6 +175,8 @@ function Details({
                     required
                     name={key}
                     aria-label={label}
+                    aria-invalid={problem?.field === key}
+                    aria-describedby={problem?.field === key ? 'part-problem' : undefined}
                     value={draft[key] ?? measure(value, unit)}
                     onChange={(e) => write({ ...draft, [key]: e.target.value })}
                   />
@@ -229,15 +192,24 @@ function Details({
         <small>
           Position uses the left, bottom and rear corner. Positive X goes right, Y up and Z toward the front.
         </small>
-        {edit && <Impact design={design} proposal={proposal} />}
+        {edit && !problem && <Impact design={design} proposal={() => proposal().next} />}
+        <ProblemText id="part-problem" problem={problem} />
         <button className="primary">{edit ? 'Update part' : 'Add to design'}</button>
       </form>
     </Modal>
   )
 }
-function Attachments({ design, part, close, apply, report }: Editor & { part: Part; close: () => void }) {
+function ProblemText({ id, problem }: { id: string; problem: Problem }) {
+  return problem ? (
+    <p id={id} className="problem" role="alert">
+      {problem.message}
+    </p>
+  ) : null
+}
+function Attachments({ design, part, close, apply }: Editor & { part: Part; close: () => void }) {
   const [links, set] = useState({ ...part.anchors })
   const [offsets, write] = useState<Partial<Record<Axis, string>>>({})
+  const [problem, setProblem] = useState<Problem>(null)
   const unit = design.unit
   function edit(axis: Axis, a?: Anchor) {
     if (links[axis]?.target !== a?.target) write({ ...offsets, [axis]: undefined })
@@ -249,25 +221,26 @@ function Attachments({ design, part, close, apply, report }: Editor & { part: Pa
       const link = anchors[a],
         raw = offsets[a]
       if (link && raw !== undefined && raw !== measure(link.offset, unit))
-        anchors[a] = { ...link, offset: parseEdit(raw, unit) }
+        anchors[a] = { ...link, offset: readField(raw, unit, { key: a, label: a.toUpperCase() + ' offset' }) }
     }
     return change(design, { ...part, anchors })
   }
   return (
-    <Modal title={'Attach ' + part.id} close={close}>
+    <Modal title={'Attach ' + part.id} close={close} form>
       <p>
         Align one edge or centre with another part. Offsets follow the positive axis direction. Choose Free to
         keep the current position.
       </p>
       <form
         className="entry"
+        onInput={() => setProblem(null)}
         onSubmit={(e) => {
           e.preventDefault()
           try {
             apply(proposal(), part.id)
             close()
           } catch (err) {
-            report((err as Error).message)
+            setProblem(problemFrom(err))
           }
         }}
       >
@@ -323,6 +296,8 @@ function Attachments({ design, part, close, apply, report }: Editor & { part: Pa
                       <input
                         name={axis}
                         aria-label={axis + ' offset'}
+                        aria-invalid={problem?.field === axis}
+                        aria-describedby={problem?.field === axis ? 'link-problem' : undefined}
                         value={offsets[axis] ?? measure(link.offset, unit)}
                         onChange={(e) => write({ ...offsets, [axis]: e.target.value })}
                       />
@@ -334,7 +309,8 @@ function Attachments({ design, part, close, apply, report }: Editor & { part: Pa
             </div>
           )
         })}
-        <Impact design={design} proposal={proposal} />
+        {!problem && <Impact design={design} proposal={proposal} />}
+        <ProblemText id="link-problem" problem={problem} />
         <button className="primary">Apply attachments</button>
       </form>
     </Modal>
@@ -383,12 +359,12 @@ function changes(before: Design, after: Design) {
 function ImportParts({
   design,
   apply,
-  report,
   close,
   command,
 }: Editor & { close: () => void; command: boolean }) {
   const [text, set] = useState('')
   const [chosen, pick] = useState('')
+  const [problem, setProblem] = useState<Problem>(null)
   let candidates: Part[] = [],
     target: Part | undefined,
     proposed: Design | undefined,
@@ -413,11 +389,11 @@ function ImportParts({
       }
       close()
     } catch (e) {
-      report((e as Error).message)
+      setProblem(problemFrom(e))
     }
   }
   return (
-    <Modal title={command ? 'Move a part' : 'Paste parts'} close={close}>
+    <Modal title={command ? 'Move a part' : 'Paste parts'} close={close} form>
       <p>
         {command
           ? 'Move by ID or name. Use up, down, left, right, forward or back.'
@@ -430,6 +406,8 @@ function ImportParts({
       )}
       <textarea
         aria-label={command ? 'Instruction' : 'Parts list'}
+        aria-invalid={!!problem}
+        aria-describedby={problem ? 'import-problem' : undefined}
         autoFocus
         rows={command ? 2 : 6}
         value={text}
@@ -437,10 +415,11 @@ function ImportParts({
         onChange={(e) => {
           set(e.target.value)
           pick('')
-          report('')
+          setProblem(null)
         }}
       />
       {error && <p role="status">{error}</p>}
+      <ProblemText id="import-problem" problem={problem} />
       {candidates.length > 1 && (
         <>
           <p>Which part should move?</p>
@@ -485,8 +464,9 @@ function rotationLabel(steps: RotationStep[]) {
   return groups.map(({ axis, degrees }) => axis + ' ' + (degrees > 0 ? '+' : '') + degrees + '°').join(' → ')
 }
 
-export function usePartEditor(opts: Editor) {
-  const { design, part, apply, report } = opts
+export function usePartEditor(opts: Editor & { remove: (id: string) => void }) {
+  const { design, part, apply, report, notify, remove } = opts
+  const [problem, setProblem] = useState<(NonNullable<Problem> & { id: string }) | null>(null)
   const [mode, set] = useState<Input>('')
   const [draft, setDraft] = useState<{ base: Design; id: string; next: Design } | null>(null)
   const proposal = draft && draft.base === design && draft.id === part?.id ? draft.next : null
@@ -506,13 +486,18 @@ export function usePartEditor(opts: Editor) {
     set('')
     report('')
   }
-  const edit = (p: Part) => {
+  const edit = (p: Part, raw = '') => {
     try {
       apply(change(design, normalizeHardware(p)), p.id)
+      const note = raw && rounding(raw, design.unit)
+      if (note) notify(note)
     } catch (err) {
-      report((err as Error).message)
+      setProblem({ id: p.id, message: (err as Error).message })
     }
   }
+  const trouble = (field: string) => (message: string) =>
+    setProblem(message ? { id: part!.id, field, message } : null)
+  const current = problem?.id === part?.id ? problem : null
   function turn(p: Part, step: RotationStep | 'reset') {
     try {
       edit(rotatePart(p, step))
@@ -544,11 +529,15 @@ export function usePartEditor(opts: Editor) {
         {measurements(part).map(({ key, label, value }) => (
           <Field
             key={key}
+            name={key}
             label={label}
             value={value}
             unit={unit}
+            positive
+            invalid={current?.field === key}
+            onProblem={trouble(key)}
             onPreview={(n) => preview(n === null ? null : { ...part, [key]: n })}
-            onChange={(n) => edit({ ...part, [key]: n })}
+            onChange={(n, raw) => edit({ ...part, [key]: n }, raw)}
           />
         ))}
       </div>
@@ -557,14 +546,18 @@ export function usePartEditor(opts: Editor) {
         {axes.map((a) => (
           <Field
             key={a}
+            name={a}
             label={a.toUpperCase()}
             value={part[a]}
             unit={unit}
+            invalid={current?.field === a}
+            onProblem={trouble(a)}
             onPreview={(n) => preview(n === null ? null : move(part, { [a]: n }))}
-            onChange={(n) => edit(move(part, { [a]: n }))}
+            onChange={(n, raw) => edit(move(part, { [a]: n }), raw)}
           />
         ))}
       </div>
+      <ProblemText id="field-problem" problem={current} />
       <div className="tools">
         <button onClick={() => set('links')}>
           <Link2 />
@@ -642,7 +635,7 @@ export function usePartEditor(opts: Editor) {
         <button
           className="primary"
           onClick={() => {
-            apply(without(design, part.id))
+            remove(part.id)
             close()
           }}
         >

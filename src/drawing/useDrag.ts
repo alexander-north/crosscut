@@ -5,6 +5,8 @@ import { contact, contactTargets } from './contact'
 import { axisDrag,frontDrag } from './axis'
 
 export type Props = ProjectionProps & {
+  // Taps add to the selection, for screens without a Shift key.
+  additive?: boolean
   onPreview?: (id:string, position:Point | null) => void
 }
 interface Drag {
@@ -20,7 +22,7 @@ interface Drag {
   axis?:Axis
 }
 
-export function useDrag({parts, hiddenParts, selection,view, unit, print, thumbnail, magnetic, zoom, onSelect, onMove, onPreview}: Props) {
+export function useDrag({parts, hiddenParts, selection,view, unit, print, thumbnail, magnetic, zoom, additive, onSelect, onMove, onPreview}: Props) {
   const interactive = !print && !thumbnail && !!onMove
   const enabled = interactive
   const pending=useRef<{x:number;y:number;id:string;pointer:number;add:boolean}|null>(null)
@@ -58,8 +60,9 @@ export function useDrag({parts, hiddenParts, selection,view, unit, print, thumbn
     svg.setPointerCapture(e.pointerId)
     if (!axis) {
       // Only a stationary Shift-click toggles a part. Shift-drag pans.
-      if(e.shiftKey || (selection?.includes(part.id) && selection.length>1)){
-        pending.current={x:e.clientX,y:e.clientY,id:part.id,pointer:e.pointerId,add:e.shiftKey}
+      const add = e.shiftKey || !!additive
+      if(add || (selection?.includes(part.id) && selection.length>1)){
+        pending.current={x:e.clientX,y:e.clientY,id:part.id,pointer:e.pointerId,add}
       } else onSelect?.(part.id)
       if(e.shiftKey)return
     }

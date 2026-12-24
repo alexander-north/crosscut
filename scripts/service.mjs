@@ -8,7 +8,7 @@ if(e.PROJECT!=='crosscut'||e.WORKER_NAME!=='crosscut'||!e.D1_DATABASE_ID||!e.CLO
 const config=JSON.parse(readFileSync('wrangler.jsonc','utf8'))
 config.name=e.WORKER_NAME
 config.d1_databases[0].database_id=e.D1_DATABASE_ID
-config.vars={APP_ORIGIN:e.APP_ORIGIN,ISSUER:e.ISSUER,CLIENT_ID:e.CLIENT_ID}
+config.vars={APP_ORIGIN:e.APP_ORIGIN,ISSUER:e.ISSUER,CLIENT_ID:e.CLIENT_ID,...(e.ID_TOKEN_ALG&&{ID_TOKEN_ALG:e.ID_TOKEN_ALG})}
 const file='.env.worker.json'
 writeFileSync(file,JSON.stringify(config))
 const commands={migrate:['d1','migrations','apply','crosscut','--remote'],deploy:['deploy'],secrets:['secret','bulk']}

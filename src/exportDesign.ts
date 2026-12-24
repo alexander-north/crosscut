@@ -36,12 +36,16 @@ export function exportDesignJson(design: Design) {
 }
 
 export function downloadDesign(design: Design) {
-  const file = new Blob([exportDesignJson(design)], {type:'application/json'})
+  download(exportDesignJson(design), 'application/json', design.title, '.json')
+}
+
+export function download(text: string, type: string, title: string, extension: string) {
+  const file = new Blob([text], {type})
   const url = URL.createObjectURL(file)
   const link = document.createElement('a')
   link.href = url
-  const stem = design.title.replace(/[^\p{L}\p{N} _-]+/gu,' ').replace(/\s+/g,' ').trim()
-  link.download = (Array.from(stem).slice(0,56).join('') || 'Crosscut') + '.json'
+  const stem = title.replace(/[^\p{L}\p{N} _-]+/gu,' ').replace(/\s+/g,' ').trim()
+  link.download = (Array.from(stem).slice(0,56).join('') || 'Crosscut') + extension
   try {
     document.body.appendChild(link)
     link.click()
