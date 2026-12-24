@@ -554,6 +554,9 @@ textarea {
   cursor: progress;
   z-index: 35;
 }
+.dialog:focus {
+  outline: none;
+}
 .dialog {
   padding: 20px 24px 24px;
   background: white;

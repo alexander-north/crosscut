@@ -10,11 +10,13 @@ export interface Row {
 
 // Prefer the original grid (fractional inches or whole millimeters).
 // Portable designs can also contain decimal inches on neither grid.
-export function printDimension(value: number, unit: Unit) {
+// Those print to 1/100000 inch unless the caller needs the exact value back.
+export function printDimension(value: number, unit: Unit, exact = false) {
   const display = format(value, unit)
   if (!approximate(value, unit)) return { size: display }
   const other = unit === 'in' ? 'mm' : 'in'
-  const size = approximate(value, other) ? value + '″' : format(value, other)
+  const decimal = exact ? value : Number(value.toFixed(5)) || value
+  const size = approximate(value, other) ? decimal + '″' : format(value, other)
   return { size, rounded: display }
 }
 

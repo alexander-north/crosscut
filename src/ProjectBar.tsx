@@ -1,5 +1,5 @@
 import { MotionLayout } from './MotionLayout'
-import { useState, useEffect, type ReactNode } from 'react'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { HeartButton, VisibilityDialog } from './GalleryActions'
 import {
   Save,
@@ -20,6 +20,15 @@ import type { PaperProps } from './model'
 import { Paper } from './paper'
 
 export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null)
+  const [opener] = useState(() => document.activeElement)
+  // The page behind is inert. Without focus in the dialog, Escape has no target.
+  useEffect(() => {
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus({ preventScroll: true })
+    return () => {
+      if (document.activeElement === document.body && opener instanceof HTMLElement) opener.focus()
+    }
+  }, [opener])
   return (
     <MotionLayout
       layoutKey={children}
@@ -31,7 +40,7 @@ export function Modal({ title, close, children }: { title: string; close: () => 
         if (e.key === 'Escape') close()
       }}
     >
-      <section className="dialog" role="dialog" aria-modal="true" aria-label={title}>
+      <section ref={ref} tabIndex={-1} className="dialog" role="dialog" aria-modal="true" aria-label={title}>
         <div className="row">
           <h2>{title}</h2>
           <div className="spacer" />

@@ -15,6 +15,9 @@ test('printed cuts retain precise sizes when the selected grid rounds them', () 
   assert.deepEqual(printDimension(4.5, 'in'), { size: '4 1/2″' })
   assert.deepEqual(printDimension(0.01, 'mm'), { size: '0.01″', rounded: '<1 mm' })
   assert.deepEqual(printDimension(1.00001, 'in'), { size: '1.00001″', rounded: '≈1″' })
+  const left = 2400 / 25.4 - 0.5
+  assert.equal(printDimension(left, 'in').size, '93.98819″')
+  assert.equal(printDimension(left, 'in', true).size, left + '″')
 })
 
 test('list excludes references, combines equal cuts and separates hardware', () => {

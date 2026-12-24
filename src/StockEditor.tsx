@@ -9,7 +9,7 @@ import './stock.css'
 
 const sizes = ['length', 'width', 'thickness'] as const
 type Entry = Omit<Blank, (typeof sizes)[number]> & Record<(typeof sizes)[number], string>
-const show = (n: number, u: Unit) => printDimension(n, u).size.replace('″', ' in')
+const show = (n: number, u: Unit) => printDimension(n, u, true).size.replace('″', ' in')
 function draft(b: Blank, u: Unit): Entry {
   return { ...b, length: show(b.length, u), width: show(b.width, u), thickness: show(b.thickness, u) }
 }
@@ -179,8 +179,8 @@ export function StockEditor({
                     ))}
                   </div>
                   <div className="stock-note">
-                    {run.cuts.map((c) => c.id + ' · ' + dim(c.length)).join('  /  ') || 'Unused'}　·　
-                    {dim(run.left)} left after trim
+                    {run.cuts.map((c) => c.id + ' · ' + dim(c.length)).join('  /  ') || 'Unused'}
+                    {' · ' + dim(run.left)} left after trim
                   </div>
                 </>
               )}
