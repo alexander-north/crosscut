@@ -2,7 +2,7 @@
 
 **Design a woodworking project from measured parts and take a set of drawings to the bench.**
 
-Crosscut is for someone who can describe the piece they want to make and wants to check dimensions, fit and material needs before committing lumber. [Implementation stack and team plan](stack.md)
+Crosscut is for someone who can describe the piece they want to make and wants to check dimensions, fit and material needs before committing lumber. [Implementation stack](stack.md)
 
 ## First project · A desk backboard
 
@@ -52,7 +52,5 @@ Enter the actual usable dimensions, material and grain direction of boards and o
 The valuable interaction is changing one dimension and immediately seeing which pieces still fit. Preserve a workable allocation where possible. Avoid claims of minimum waste. Sheet nesting, advanced joinery, arbitrary shapes and reconstruction from a calibrated photo are later ideas. Room planning is outside the product.
 
 ## Delivery and acceptance
-
-**First sprint.** Start with the backboard example. Save a measured assembly, edit rectangular parts in linked views and print the concept and parts sheets. Prioritize those outputs over natural-language parsing, stock allocation or custom hardware geometry.
 
 **Check the result.** Change the shelf depth by ½ inch. Confirm the relevant views, dimension callouts and parts row update together. Change units and reopen the project. The physical size and part IDs should remain the same. Print both sheets and confirm the desktop appears as a reference only. With stock planning enabled, a short board must produce a visible shortage.

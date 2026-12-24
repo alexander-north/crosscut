@@ -35,33 +35,3 @@ Use one Three.js scene with orthographic cameras at fixed orientations. A single
 Use white faces, dark silhouette edges and a few fine construction lines. Hide triangulation. Keep line weights stable while moving. Select by object ID across views. Use the same projection definitions for printable linework with vector labels and dimensions. Avoid screenshots of the editing controls.
 
 Use orthographic elevations for measured edits. Anchor dimensions to part endpoints and offset labels from the wood. A sheet can have a different display scale without affecting its measurements. If free-form instructions are added, let a provider propose a validated edit to a known part ID. The deterministic placement rules still resolve the assembly.
-
-## Parallel ownership
-
-| Owner | Deliverable |
-| --- | --- |
-| Lead | Coordinate system, example assembly, shared document, integration, tickets and deployment. |
-| A · Persistence | Sign-in, private ownership, save/load and design copies. |
-| B · Geometry | Units and fractions, part relationships, placement, derived dimensions and grouped parts. |
-| C · Drafting | Pencil rendering, linked cameras, pane layouts, picking, drag interaction and dimension callouts. |
-| D · Input and paper | Parts editor, paste review, concept sheet, elevation and printable parts list. |
-| Reviewer · Final quarter | Check measurements across units, hidden axes, invalid relationships, reference exclusions and printed dimensions. |
-
-Agree on the same part IDs and projection conventions before dividing work. B supplies measured values, C supplies the views and D composes the sheets. Keep the first drawing printable even if automatic text interpretation is deferred.
-
-## GitHub workflow
-
-The lead owns shared types, dependencies, integration and deployment. At kickoff, agree on one small example document, identify shared files and assign one owner per area. Use a GitHub issue for each independent outcome.
-
-1. A worker claims the issue, creates a feature branch in its own Git worktree and makes incremental commits. Record decisions, blockers and changes that affect another worker in the issue.
-2. Open a linked pull request. Leave a short issue handoff covering what works, where to try it, any changed assumptions, known gaps and the branch or PR. Keep merges and ticket closure with the lead.
-3. The lead reads the handoff, checks the integrated build, resolves shared changes, merges while retaining the commit history and closes the issue after confirming the outcome.
-4. Bring in the reviewer once the app works end to end. The reviewer tries the deployed experience, records reproducible defects and checks fixes. Skip elaborate CI/CD and dedicated test infrastructure during the initial sprint.
-
-## First sprint
-
-1. Scaffold the project, make the first commit, agree on interfaces, open issues and assign tasks.
-2. Build in parallel, deploy early and integrate increments. Keep the primary workflow usable without optional providers.
-3. Connect sign-in, editing, persistence and output on the deployed app. Cut secondary controls before cutting the end-to-end workflow.
-4. Review the live product, including a fresh account, permissions, reload, edge cases, usability and print preview. Fix the highest-impact defects.
-5. Document deployment and local setup, record known gaps and push the final changes.

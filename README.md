@@ -1,10 +1,10 @@
 # Crosscut
 
-Design an assembly of measured rectangular parts, inspect it in linked orthographic views and print two schematic sheets for the bench. See [product spec](spec.md), [stack and workflow](stack.md) and [license](LICENSE).
+Design an assembly of measured rectangular parts, inspect it in linked orthographic views and print two schematic sheets for the bench. See [product spec](spec.md), [implementation stack](stack.md) and [license](LICENSE).
 
 [Open Crosscut](https://crosscut.northstarsoftware.com) · [Guest workspace](https://crosscut.misty-wave-36e4.workers.dev)
 
-## Review the workspace
+## Try it out
 
 1. From Projects, click the example to make your own copy. Change **Rear shelf → Depth** from 4 to `4 1/2`. The shelf should grow toward the rear while its inside edge stays flush. Select **Side** and expand it. Restore the original views, switch to mm and check for ≈114 mm. The 4½-inch board retains its precise size.
 2. Change the backboard length. Linked parts follow immediately. Undo reverses the whole edit. Use **Edit attachments** to align a part along each axis. Drag in an elevation, top or underside view. The magnet constrains dragging to contact with a visible part envelope. Hide or show individual items using the eye icons. Hidden parts leave faint dotted outlines and still print. Drag directly in the three-quarter view to move in the front plane. Drag a coloured X, Y or Z handle at the bottom of the sidebar to move along that axis. Turn the magnet off for free positioning, including when all remaining parts follow the selection. Escape cancels a drag.
@@ -54,10 +54,10 @@ The operator helper reads a separate dotenv file from CROSSCUT_PACK or the sibli
 
 Build first. On the intended dedicated database run `node scripts/service.mjs migrate`. Run `node scripts/service.mjs deploy` to publish the Worker. For first setup or rotation run `node scripts/service.mjs secrets` to provision both runtime secrets via standard input. Verify the Worker and DB binding, session endpoint, fresh sign-in, save, reopen, logout and second-account isolation. Never commit credentials or deployment configuration generated from a service pack.
 
-## Review build
+## Known limits
 
-Application source at ef01f0c. Worker version 64fa6ef4-66d1-4e10-9dee-c4beac6955e1. Migration 0002 adds the gallery, hearts and a sample. Existing designs remain private. Keep D1 revisions and publications intact during recovery. Deploy a compatible Worker with publication guards before accepting writes. Earlier writers do not enforce the read-only rule on shared designs.
+Migration 0002 adds the gallery, hearts and a sample. Existing designs remain private. Keep D1 revisions and publications intact during recovery. Deploy a compatible Worker with publication guards before accepting writes. Earlier writers do not enforce the read-only rule on shared designs.
 
-During the December 13 review, 71 tests passed. Letter and A4 PDFs of the cubby bench and mixed-unit backboard were checked. The parts sheet preserves the cut size alongside rounded conversions. Magnets align bounding boxes, so angled faces may leave gaps. Local browsers using simulated users exercised publication, hearts, copying and withdrawal against the application handlers. The live guest checks covered public links, read-only controls, copies, movement, alignment, review-free rotation, Save, Ctrl+S, discard and measured JSON previews. Real account login, return and cross-account access still require live QA. No physical print was checked.
+Magnets align bounding boxes, so angled faces may leave gaps. Real account login, return visits and cross-account access still need testing on the live site. No physical print has been checked.
 
 Dense or intersecting assemblies may have approximate occlusion or omit some ID leaders. This version does not calculate stock allocation, cut order, collision clearance or structural suitability. The input grammar supports direct moves only. Browser storage can be cleared and stays separate across hosts.
