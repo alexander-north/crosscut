@@ -79,7 +79,8 @@ export function useDrag({parts, hiddenParts, selection,view, unit, print, thumbn
     const desired = d.axis ? axisDrag(d.part,d.axis,unit,dx/d.scale,dy/d.scale) :
       view==='Three-quarter'?frontDrag(d.part,unit,dx/d.scale,dy/d.scale):
       dragged(d.part,view,unit,dx/d.scale,dy/d.scale)
-    const position = d.targets ? contact(d.part,desired,d.targets,unit) : desired
+    const single = !d.axis && !(selection?.includes(d.part.id) && selection.length > 1)
+    const position = d.targets ? contact(d.part,desired,d.targets,unit,8/d.scale,single ? view : undefined) : desired
     if (!position) {
       if (d.blocked) return
       current.current = { ...d, position:undefined, blocked:true }

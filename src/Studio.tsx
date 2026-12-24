@@ -4,6 +4,7 @@ import { usePartEditor } from './PartEditor'
 import { translate, pasteGroup } from './selection'
 import { Alignment } from './Alignment'
 import { MovePad } from './drawing/MovePad'
+import { useSketch } from './drawing/SketchOverlay'
 import { ticks, format } from './units'
 import { ClipboardPaste, SquareTerminal } from 'lucide-react'
 import { flushSync } from 'react-dom'
@@ -15,6 +16,8 @@ import {
   Maximize2,
   Minimize2,
   LayoutGrid,
+  Square,
+  Pencil,
   Columns2,
   Rows2,
   Box,
@@ -72,9 +75,11 @@ function Pane({
         </label>
         <small className="direction">{direction}</small>
         <div className="spacer" />
-        <button title={full ? 'Restore layout' : 'Expand view'} onClick={expand}>
-          {full ? <Minimize2 /> : <Maximize2 />}
-        </button>
+        {slot !== 4 && (
+          <button title={full ? 'Restore layout' : 'Expand view'} onClick={expand}>
+            {full ? <Minimize2 /> : <Maximize2 />}
+          </button>
+        )}
       </div>
       <div
         className="drawing"
@@ -101,7 +106,7 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
   ])
   const selected = picked.at(-1)
   const [preview, showPreview] = useState<Part[] | null>(null)
-  const [angles, setAngles] = useState(views.slice(0, 4))
+  const [angles, setAngles] = useState<View[]>([...views.slice(0, 4), 'Front'])
   const [layout, layoutSet] = useState('grid')
   const [full, expand] = useState<number | null>(null)
   const tools = useWorkspace(design.parts, project.doc.id, readOnly)
@@ -138,6 +143,8 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
     if (target) select(target.id)
   }
   const editor = usePartEditor({ design, part, apply, report })
+  const pencil = useSketch(design, apply, report)
+  const drawing = pencil.enabled && !readOnly
   const bar = useProjectBar(
     project,
     !!editor.dialog,
@@ -171,12 +178,24 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
       )
         return
       if (window.getSelection()?.toString()) return
-      if (event.key === 'Escape' && many) {
+      if (event.key === 'Escape' && many && !drawing) {
         select(part.id)
         return
       }
       const modified = event.ctrlKey || event.metaKey
       const key = event.key.toLowerCase()
+      if (!modified && key === 'p' && !event.repeat) {
+        event.preventDefault()
+        pencil.toggle()
+        return
+      }
+      if (drawing || pencil.preview?.board) {
+        if (key === 'escape' || key === 'backspace') {
+          event.preventDefault()
+          pencil.cancel()
+        }
+        return
+      }
       if (modified && (key === 'z' || key === 'y')) notify(null)
       if (
         !modified &&
@@ -274,7 +293,12 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
         },
   }
   return (
-    <MotionLayout className="app" layoutKey={parts} visibilityKey={tools.hidden} direct={!!preview}>
+    <MotionLayout
+      className="app"
+      layoutKey={parts}
+      visibilityKey={tools.hidden}
+      direct={!!preview || drawing}
+    >
       {bar.header}
       {(!project.ready || project.busy) && <div className="loading" aria-busy="true" />}
       <main style={tools.style} inert={bar.modal}>
@@ -282,15 +306,28 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
           <div className="bar editor-bar">
             {bar.controls}
             <div className="view-controls">
+              {!readOnly && (
+                <button
+                  title="Pencil (P)"
+                  aria-label="Pencil"
+                  aria-pressed={drawing}
+                  className={drawing ? 'active' : ''}
+                  onClick={pencil.toggle}
+                >
+                  <Pencil />
+                </button>
+              )}
               {tools.controls}
               <i />
-              {[LayoutGrid, Columns2, Rows2].map((Icon, j) => (
+              {[LayoutGrid, Columns2, Rows2, Square].map((Icon, j) => (
                 <button
                   key={j}
-                  title={['Four views', 'Side by side', 'Stacked'][j]}
-                  className={layout === ['grid', 'columns', 'rows'][j] && full == null ? 'active' : ''}
+                  title={['Four views', 'Side by side', 'Stacked', 'Single view'][j]}
+                  className={
+                    layout === ['grid', 'columns', 'rows', 'single'][j] && full == null ? 'active' : ''
+                  }
                   onClick={() => {
-                    layoutSet(['grid', 'columns', 'rows'][j])
+                    layoutSet(['grid', 'columns', 'rows', 'single'][j])
                     expand(null)
                   }}
                 >
@@ -299,11 +336,15 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
               ))}
             </div>
           </div>
-          {scene.length ? (
+          {scene.length || drawing ? (
             <div className={'panes ' + (full == null ? layout : 'single')}>
               {angles.map(
                 (view, i) =>
-                  (full !== null ? i === full : layout === 'grid' || i < 2) && (
+                  (full !== null
+                    ? i === full
+                    : layout === 'single'
+                      ? i === 4
+                      : i < (layout === 'grid' ? 4 : 2)) && (
                     <Pane
                       slot={i}
                       key={i}
@@ -316,6 +357,8 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
                         key={tools.reset + view}
                         zoom={tools.zoom}
                         {...drag}
+                        sketch={!readOnly && (drawing || !many) && !preview ? pencil : undefined}
+                        onMove={drawing ? undefined : drag.onMove}
                         view={view}
                         selected={part?.id}
                         onSelect={select}
@@ -341,14 +384,18 @@ function Editor({ project }: { project: ReturnType<typeof useProjects> }) {
             </div>
           )}
           <footer>
-            {!readOnly && tools.magnetic && show.some(isAngled) && (
+            {!readOnly && !drawing && tools.magnetic && show.some(isAngled) && (
               <small className="magnet-tip" role="status">
                 Magnet snaps to bounding boxes. Angled faces may leave gaps.
               </small>
             )}
             <span aria-live="polite">
-              {notice?.text ??
-                (many ? ids.length + ' selected' : part ? part.id + ' · ' + part.name : 'No selection')}
+              {drawing
+                ? pencil.draft
+                  ? 'Place opposite corner · Esc to cancel'
+                  : 'Pencil · Draw a rectangle or drag a green handle to resize · P to exit'
+                : (notice?.text ??
+                  (many ? ids.length + ' selected' : part ? part.id + ' · ' + part.name : 'No selection'))}
             </span>
             <div className="spacer" />
             {tools.zoom > 1 && <small className="pan-tip">Shift + drag to pan</small>}Grid ·{' '}

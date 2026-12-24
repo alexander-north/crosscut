@@ -261,6 +261,13 @@ aside {
   cursor: pointer;
   width: 100%;
 }
+.drawing:has(.pencil-plane) {
+  background: white;
+}
+.pencil-plane {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M2 22l2-6L18 2l4 4L8 20Z' fill='%23087b71' stroke='white' stroke-width='1.5'/%3E%3C/svg%3E") 2 22, crosshair;
+  touch-action: none;
+}
 .drawing {
   flex: 1;
   min-height: 0;

@@ -6,6 +6,7 @@ import { usePan } from './usePan'
 import { Graphite, Hatch } from './Graphite'
 import { HardwareShape } from '../hardware/shape'
 import { drawingBounds, HiddenLines } from './HiddenLines'
+import { Sketch, type SketchState } from './SketchOverlay'
 
 const accent = '#087b71'
 
@@ -28,7 +29,7 @@ function Dimension({from, to, at, start, vertical, text, color, limit}: {
   </g>
 }
 
-export function Projection(props: Props) {
+export function Projection(props: Props & { sketch?: SketchState }) {
   const {parts, view, selected, onSelect, unit, print, thumbnail} = props
   const hatch = useId()
   const zoom = print || thumbnail ? 1 : props.zoom ?? 1
@@ -45,7 +46,8 @@ export function Projection(props: Props) {
   const showing = preview ? parts.map(p => p.id === preview.part.id ? {...p,...preview.position} : p) : parts
   const objects = boxes(showing, view)
   const hidden = !print && !thumbnail && props.hiddenParts?.length ? boxes(props.hiddenParts,view) : []
-  const box = preview?.frame ?? drawingBounds(objects,hidden)
+  const box = preview?.frame ?? (objects.length || hidden.length ? drawingBounds(objects,hidden)
+    : {left:-18,right:18,top:-12,bottom:12})
   const width = box.right - box.left, height = box.bottom - box.top
   const dim = !thumbnail && view !== 'Three-quarter'
   // Imported designs can have descriptive IDs. Reserve actual text width for each leader.
@@ -57,7 +59,7 @@ export function Projection(props: Props) {
   const head = labels.length ? 20 : 0
   const margin = dim ? 28 : 0
   const pad = thumbnail ? 40 : 44
-  const scale = parts.length || hidden.length ? zoom * Math.min(Math.max(1,w - pad - margin) / width,
+  const scale = parts.length || hidden.length || props.sketch ? zoom * Math.min(Math.max(1,w - pad - margin) / width,
     Math.max(1,h - pad - margin - head) / height) : 1
   const pan = usePan(view, zoom, width*scale, height*scale, w,h)
   const x = (v:number) => (v - box.left) * scale + (w - width * scale - margin) / 2 + pan.x
@@ -114,7 +116,7 @@ export function Projection(props: Props) {
           dominantBaseline="central">{id}</text>
       </g>
     })}
-    {dim && parts.length > 0 && <>
+    {dim && parts.length > 0 && !props.sketch?.preview?.board && <>
       <Dimension from={x(measure.left)} to={x(measure.right)} start={y(measure.bottom)}
         at={pan.enabled ? Math.min(h-23,Math.max(12,y(box.bottom)+22)) : y(box.bottom)+22}
         limit={pan.enabled ? w : undefined} color={color} text={format(measure.right-measure.left,unit)}/>
@@ -129,5 +131,7 @@ export function Projection(props: Props) {
         w >= 185 ? 'Turn off magnet to move' : 'Magnet locked') : axes.filter(a => preview.position![a] !== preview.part[a])
         .map(a => a.toUpperCase()+' '+format(preview.position![a]-preview.part[a],unit)).join('  ·  ')}
     </text>}
+    {props.sketch && <Sketch sketch={props.sketch} view={view} selected={current ? current.part : undefined}
+      visible={objects} hidden={props.hiddenParts} magnetic={props.magnetic} x={x} y={y} scale={scale} w={w} h={h}/>}
   </svg>
 }

@@ -1,5 +1,8 @@
 import { Vector3 } from 'three'
-import type { Point, View } from '../model'
+import type { Axis, Point, View } from '../model'
+
+export type Plane = Exclude<View, 'Three-quarter'>
+export const normal: Record<Plane, Axis> = { Front: 'z', Back: 'z', Top: 'y', Underside: 'y', Side: 'x' }
 
 // Direction from object to viewer, with front at +Z. Up is +Y except
 // when looking straight down or up, when X must still point right.
