@@ -191,6 +191,36 @@ test('sign-in binds a one-time attempt to the browser and verifies the ID token'
   assert.equal(db.prepare('SELECT count(*) AS n FROM sessions').get()?.n, 1)
 })
 
+test('XAuth delegated or overlong subjects cannot enroll or open website sessions', async t => {
+  const { begin, request, db } = setup(t)
+  for (const subject of ['reviewer_' + 'a'.repeat(32), 'reviewer_', 'reviewer_invalid', 'x'.repeat(256)]) {
+    const { path, token } = await begin(subject)
+    const result = await request(path, token)
+    assert.equal(result.headers.get('location'), '/?auth=error')
+    assert.ok(!result.headers.getSetCookie().some(value => value.startsWith('__Host-crosscut=')))
+  }
+  assert.equal(db.prepare('SELECT count(*) AS n FROM users').get()?.n, 0)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM sessions').get()?.n, 0)
+})
+
+test('existing sessions require a website subject from the current issuer', async t => {
+  const { login, request, db } = setup(t)
+  const cookie = await login('reviewer-person'.padEnd(255, 'x'))
+  const session = async () => (await request('/api/session', cookie)).json()
+  const id = db.prepare('SELECT id FROM users').get()!.id
+  assert.deepEqual(await session(), { user: { id, name: 'Same name' }, signIn: true })
+  for (const [provider, subject] of [
+    [issuer, 'reviewer_' + 'b'.repeat(32)], [issuer, 'reviewer_other'],
+    [issuer, 'x'.repeat(256)], ['https://other.example', 'owner'],
+  ]) {
+    db.prepare('UPDATE users SET issuer = ?, subject = ?').run(provider, subject)
+    assert.deepEqual(await session(), { user: null, signIn: true })
+    assert.equal((await request('/api/projects', cookie)).status, 401)
+    assert.equal((await request('/api/projects', cookie, 'POST', { design })).status, 401)
+  }
+  assert.equal(db.prepare('SELECT count(*) AS n FROM revisions').get()?.n, 0)
+})
+
 test('the ID token algorithm is configurable, asymmetric only and enforced', async t => {
   assert.equal(idTokenAlgorithm(), 'EdDSA')
   assert.equal(idTokenAlgorithm(''), 'EdDSA')

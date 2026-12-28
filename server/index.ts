@@ -89,6 +89,11 @@ export function idTokenAlgorithm(value?: string) {
   return algorithm
 }
 
+// XAuth reserves this entire namespace for delegated API access only.
+function websiteSubject(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 255 && !!value.trim() && !value.startsWith('reviewer_')
+}
+
 async function provider(env: Bindings) {
   idTokenAlgorithm(env.ID_TOKEN_ALG)
   const issuer = new URL(env.ISSUER)
@@ -149,7 +154,7 @@ app.get(callbackPath, async c => {
   })
   await oauth.validateApplicationLevelSignature(metadata, response, { signal: AbortSignal.timeout(8000) })
   const claims = oauth.getValidatedIdTokenClaims(tokens)
-  if (!claims || typeof claims.sub !== 'string' || !claims.sub.trim()) return c.redirect('/?auth=error')
+  if (!claims || !websiteSubject(claims.sub)) return c.redirect('/?auth=error')
   const name = typeof claims.name === 'string' && claims.name.trim()
     ? claims.name.trim().slice(0, 160) : 'My account'
 
@@ -187,10 +192,12 @@ app.post('/auth/logout', async c => {
 async function currentUser(c: Context<Env>) {
   const token = getCookie(c, sessionCookie)
   if (!token) return null
-  return c.env.DB.prepare(`
-    SELECT users.id, users.name FROM sessions JOIN users ON users.id = sessions.user_id
-    WHERE sessions.key_hash = ? AND sessions.expires_at > ?
-  `).bind(await hashToken(c.env.SESSION_SECRET, token), now()).first<User>()
+  const user = await c.env.DB.prepare(`
+    SELECT users.id, users.name, users.subject FROM sessions JOIN users ON users.id = sessions.user_id
+    WHERE sessions.key_hash = ? AND sessions.expires_at > ? AND users.issuer = ?
+  `).bind(await hashToken(c.env.SESSION_SECRET, token), now(), c.env.ISSUER).first<User & { subject: string }>()
+  if (!user || !websiteSubject(user.subject)) return null
+  return { id: user.id, name: user.name }
 }
 
 app.get('/api/session', async c => c.json({ user: await currentUser(c), signIn: true }))
